@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.models import Service, UserRole
+from app.models import UserRole
 from tests.helpers import auth_headers
 
 URL = "/api/services"
@@ -19,26 +19,6 @@ def admin(create_user):
 @pytest.fixture
 def client_user(create_user):
     return create_user(email="cliente@example.com")
-
-
-@pytest.fixture
-def make_service(db_session):
-    def _make_service(name: str, *, is_active: bool = True, **extra) -> Service:
-        service = Service(
-            name=name,
-            duration_minutes=extra.get("duration_minutes", 30),
-            price=extra.get("price", Decimal("20000")),
-            description=extra.get("description"),
-            is_active=is_active,
-        )
-        db_session.add(service)
-        # commit (no flush): el servicio "ya existía" antes de la petición. Si la API hace
-        # rollback (p. ej. tras un 409) no debe llevárselo. Con join_transaction_mode=
-        # "create_savepoint" (conftest.py) todo se deshace igualmente al acabar el test.
-        db_session.commit()
-        return service
-
-    return _make_service
 
 
 # --- Listado -------------------------------------------------------------------------------

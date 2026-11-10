@@ -5,6 +5,7 @@ Uso en un endpoint:
     def solo_admin(admin: AdminUser): ...
 """
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
@@ -16,6 +17,15 @@ from app.db.session import get_db
 from app.models import User, UserRole
 
 DbSession = Annotated[Session, Depends(get_db)]
+
+
+def get_now() -> datetime:
+    """La hora actual (UTC). Es una dependencia para que los tests puedan fijarla con
+    `app.dependency_overrides`, igual que hacen con `get_db`."""
+    return datetime.now(UTC)
+
+
+Now = Annotated[datetime, Depends(get_now)]
 
 # HTTPBearer lee la cabecera `Authorization: Bearer <token>` y añade el botón "Authorize" a
 # /docs (ahí se pega el access_token que devuelve /api/auth/login). auto_error=False: si falta
