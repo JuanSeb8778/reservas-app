@@ -89,7 +89,12 @@ Limitaciones conocidas y pendientes (decididas al implementar la autenticación)
 - [x] Página pública de servicios: es la portada (`/`). Carta de precios con la moneda del
       negocio y horario semanal con el día de hoy (en la zona del negocio); aviso de zona
       horaria solo si el reloj del visitante marca otra hora. Reemplaza al panel de salud
-- [ ] Endpoint `GET /api/availability?service_id=&date=` que devuelve los horarios libres + tests
+- [x] Endpoint `GET /api/availability?service_id=&date=` que devuelve los horarios libres + tests.
+      Público. Huecos cada 15 min desde la apertura de cada tramo, el servicio cabe entero en
+      el tramo, horas en UTC (el frontend las muestra en la zona del negocio). Fecha pasada o
+      a más de 60 días → 422. Cambios de hora: las horas inexistentes no se ofrecen y la
+      repetida sale una vez. El cálculo (`compute_slots`) ya recibe las citas ocupadas: falta
+      pasarle las confirmadas cuando exista `Booking`
 - [ ] Modelo `Booking` con restricción de exclusión + `POST /api/bookings` + tests de solapamiento
 - [ ] Flujo de reserva en el frontend (elegir servicio → día → hora → confirmar)
 - [ ] Página "Mis citas" para el cliente
