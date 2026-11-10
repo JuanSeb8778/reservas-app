@@ -68,7 +68,7 @@ def compute_slots(
     """
     slots: list[Interval] = []
     for opens_at, closes_at in sorted(ranges):
-        close = _earliest_instant(day, closes_at, tz)
+        close = _closing_instant(day, closes_at, tz)
         # Se avanza en hora de pared (9:00, 9:15…), que es lo que ve el cliente.
         wall = datetime.combine(day, opens_at)
         last = datetime.combine(day, closes_at)
@@ -135,11 +135,24 @@ def _existing_instant(wall: datetime, tz: ZoneInfo) -> datetime | None:
     return instant
 
 
-def _earliest_instant(day: date, t: time, tz: ZoneInfo) -> datetime:
+def _closing_instant(day: date, t: time, tz: ZoneInfo) -> datetime:
     """La hora local de cierre como instante UTC.
 
-    Si el cierre cae en una hora inexistente o repetida, cada interpretación (fold=0 y fold=1)
-    da un instante distinto; se toma el más temprano para no alargar nunca el tramo.
+    - Hora repetida (al atrasar el reloj): la primera vez, para no alargar el tramo.
+    - Hora inexistente (al adelantar el reloj; p. ej. cerrar a las 2:30 el día que se salta de
+      2:00 a 3:00): el tramo cierra en el salto, el primer instante cuya hora de pared ya es
+      igual o posterior al cierre.
     """
     wall = datetime.combine(day, t)
-    return min(wall.replace(tzinfo=tz, fold=fold).astimezone(UTC) for fold in (0, 1))
+    first, second = sorted(wall.replace(tzinfo=tz, fold=fold).astimezone(UTC) for fold in (0, 1))
+    if _existing_instant(wall, tz) is not None:
+        return first
+    # El salto está entre las dos interpretaciones: antes de él la hora de pared es menor que
+    # el cierre y después es mayor. Se busca por bisección, al segundo.
+    while second - first > timedelta(seconds=1):
+        middle = first + (second - first) / 2
+        if middle.astimezone(tz).replace(tzinfo=None) >= wall:
+            second = middle
+        else:
+            first = middle
+    return second.replace(microsecond=0)

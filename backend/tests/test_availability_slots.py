@@ -204,10 +204,21 @@ def test_cambio_de_hora_en_madrid():
     ]
 
 
-def test_un_cierre_en_una_hora_inexistente_nunca_alarga_el_tramo():
-    # 2:30 no existe ese día en Nueva York: se toma la interpretación más temprana (6:30 UTC).
+def test_un_cierre_en_una_hora_inexistente_cierra_en_el_salto():
+    # 2:30 no existe ese día en Nueva York: el tramo cierra a las 2:00 EST (= 3:00 EDT = 7:00
+    # UTC), ni antes (se perderían huecos) ni después (se alargaría el tramo).
     day = date(2026, 3, 8)
 
     result = slots([((1,), (2, 30))], minutes=30, day=day, tz=NEW_YORK)
 
-    assert result == [Interval(utc(day, 6), utc(day, 6, 30))]
+    assert starts(result) == [utc(day, 6), utc(day, 6, 15), utc(day, 6, 30)]
+    assert result[-1].end == utc(day, 7)
+
+
+def test_un_cierre_en_la_hora_repetida_usa_la_primera_vez():
+    # 1:30 ocurre dos veces el 1 de noviembre en Nueva York: cierra la primera (5:30 UTC).
+    day = date(2026, 11, 1)
+
+    result = slots([((0,), (1, 30))], minutes=30, day=day, tz=NEW_YORK)
+
+    assert result[-1] == Interval(utc(day, 5), utc(day, 5, 30))
