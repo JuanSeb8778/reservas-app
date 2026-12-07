@@ -18,6 +18,7 @@ import os
 os.environ.setdefault("JWT_SECRET", "clave-solo-para-tests-no-usar-en-produccion")
 
 from collections.abc import Callable, Generator
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -31,7 +32,7 @@ from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import get_db
 from app.main import app
-from app.models import User, UserRole
+from app.models import Service, User, UserRole
 
 # Contraseña de los usuarios que crea la fixture `create_user`.
 DEFAULT_PASSWORD = "contrasena-segura"
@@ -154,3 +155,25 @@ def create_user(db_session: Session) -> Callable[..., User]:
         return user
 
     return _create_user
+
+
+@pytest.fixture
+def make_service(db_session: Session) -> Callable[..., Service]:
+    """Fábrica de servicios ya guardados. Uso: `make_service("Barba", duration_minutes=45)`."""
+
+    def _make_service(name: str = "Corte", *, is_active: bool = True, **extra) -> Service:
+        service = Service(
+            name=name,
+            duration_minutes=extra.get("duration_minutes", 30),
+            price=extra.get("price", Decimal("20000")),
+            description=extra.get("description"),
+            is_active=is_active,
+        )
+        db_session.add(service)
+        # commit (no flush): el servicio "ya existía" antes de la petición. Si la API hace
+        # rollback (p. ej. tras un 409) no debe llevárselo. Con join_transaction_mode=
+        # "create_savepoint" (ver db_session) todo se deshace igualmente al acabar el test.
+        db_session.commit()
+        return service
+
+    return _make_service

@@ -10,7 +10,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import auth, business_hours, business_settings, health, services
+from app.api.routes import (
+    auth,
+    availability,
+    business_hours,
+    business_settings,
+    health,
+    services,
+)
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -53,3 +60,4 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(business_settings.router, prefix="/api")
 app.include_router(services.router, prefix="/api")
 app.include_router(business_hours.router, prefix="/api")
+app.include_router(availability.router, prefix="/api")
