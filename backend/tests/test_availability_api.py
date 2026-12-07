@@ -6,7 +6,7 @@ import pytest
 
 from app.api.deps import get_now
 from app.main import app
-from app.models import BusinessHours, BusinessSettings
+from app.models import BookingStatus, BusinessHours, BusinessSettings
 from app.services.business_settings import SETTINGS_ID
 
 URL = "/api/availability"
@@ -174,3 +174,33 @@ def test_hoy_se_calcula_en_la_zona_del_negocio(client, business, make_service, s
 )
 def test_parametros_invalidos_dan_422(client, business, params):
     assert client.get(URL, params=params).status_code == 422
+
+
+# --- Citas ya reservadas -------------------------------------------------------------------
+
+
+def test_un_hueco_con_cita_confirmada_no_se_ofrece(
+    client, business, make_service, create_user, make_booking
+):
+    service = make_service(duration_minutes=30)
+    start = datetime(2026, 11, 19, 14, 0, tzinfo=UTC)
+    make_booking(create_user(), service, start)
+
+    response = get(client, service.id, NEXT_THURSDAY)
+
+    # La cita ocupa 9:00–9:30: desaparecen 9:00 y 9:15 (este último acabaría a las 9:45).
+    assert starts(response)[:2] == ["2026-11-19T14:30:00Z", "2026-11-19T14:45:00Z"]
+    assert len(starts(response)) == 9
+
+
+def test_un_hueco_con_cita_cancelada_sigue_ofreciendose(
+    client, business, make_service, create_user, make_booking
+):
+    service = make_service(duration_minutes=30)
+    start = datetime(2026, 11, 19, 14, 0, tzinfo=UTC)
+    make_booking(create_user(), service, start, status=BookingStatus.CANCELLED)
+
+    response = get(client, service.id, NEXT_THURSDAY)
+
+    assert starts(response)[0] == "2026-11-19T14:00:00Z"
+    assert len(starts(response)) == 11

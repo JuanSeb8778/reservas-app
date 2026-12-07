@@ -16,10 +16,10 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, literal_column, select
 from sqlalchemy.orm import Session
 
-from app.models import BusinessHours, Service
+from app.models import Booking, BusinessHours, Service
 from app.services.business_settings import get_business_settings
 
 # Cada cuánto puede empezar una cita, contando desde la apertura de cada tramo (9:00, 9:15…).
@@ -41,6 +41,14 @@ class Interval(NamedTuple):
 
 class DateOutOfRangeError(Exception):
     """La fecha pedida ya pasó o está demasiado lejos. El mensaje es para el usuario."""
+
+
+class InvalidSlotError(Exception):
+    """La hora pedida no es un inicio válido para ese servicio. El mensaje es para el usuario."""
+
+
+class SlotTakenError(Exception):
+    """Otra cita confirmada ya ocupa ese hueco. El mensaje es para el usuario."""
 
 
 @dataclass(frozen=True)
@@ -89,31 +97,97 @@ def get_day_availability(
     """Horarios libres de `service` el día `day` (fecha local del negocio)."""
     settings = get_business_settings(db)
     tz = ZoneInfo(settings.timezone)
+    _check_day_in_range(day, now, tz)
+    slots = _day_slots(db, service, day, tz, now=now, busy=_confirmed_busy(db, day))
+    return DayAvailability(timezone=settings.timezone, slots=slots)
 
+
+def find_slot(db: Session, service: Service, starts_at: datetime, *, now: datetime) -> Interval:
+    """El hueco de `service` que empieza exactamente en `starts_at` (UTC), para reservarlo.
+
+    - InvalidSlotError: no es un inicio válido (fuera de la cuadrícula de 15 min, de horario,
+      una hora que no existe por el cambio de hora, o que ya pasó).
+    - SlotTakenError: sí es válido, pero ya hay una cita confirmada ahí.
+
+    Se hace en dos pasadas (primero sin citas, luego con ellas) para que un hueco ya reservado
+    dé 409 (conflicto) y no 422 (petición inválida): son errores distintos para el cliente.
+    Esto es solo un aviso temprano; quien garantiza que no haya dos citas solapadas es la
+    restricción de exclusión de la base de datos (ver `save_booking`).
+    """
+    tz = ZoneInfo(get_business_settings(db).timezone)
+    try:
+        # La fecha que cuenta es la local del negocio: un hueco a las 23:30 en Bogotá ya es
+        # el día siguiente en UTC.
+        day = starts_at.astimezone(tz).date()
+    except OverflowError:  # año 1 o 9999: no cabe al convertir de zona
+        # El mensaje depende de hacia dónde se sale: antes de hoy o demasiado lejos.
+        raise DateOutOfRangeError(_PAST_MESSAGE if starts_at < now else _TOO_FAR_MESSAGE) from None
+    _check_day_in_range(day, now, tz)
+
+    candidates = _day_slots(db, service, day, tz, now=now, busy=[])
+    slot = next((s for s in candidates if s.start == starts_at), None)
+    if slot is None:
+        raise InvalidSlotError("Esa hora no está disponible para este servicio.")
+    if _overlaps(slot.start, slot.end, _confirmed_busy(db, day)):
+        raise SlotTakenError("Esa hora ya está reservada. Elige otra.")
+    return slot
+
+
+_PAST_MESSAGE = "Esa fecha ya pasó. Elige hoy o un día posterior."
+_TOO_FAR_MESSAGE = f"Solo se puede reservar con hasta {MAX_DAYS_AHEAD} días de antelación."
+
+
+def _check_day_in_range(day: date, now: datetime, tz: ZoneInfo) -> None:
     today = now.astimezone(tz).date()
     if day < today:
-        raise DateOutOfRangeError("Esa fecha ya pasó. Elige hoy o un día posterior.")
+        raise DateOutOfRangeError(_PAST_MESSAGE)
     if day > today + timedelta(days=MAX_DAYS_AHEAD):
-        raise DateOutOfRangeError(
-            f"Solo se puede reservar con hasta {MAX_DAYS_AHEAD} días de antelación."
-        )
+        raise DateOutOfRangeError(_TOO_FAR_MESSAGE)
 
+
+def _day_slots(
+    db: Session,
+    service: Service,
+    day: date,
+    tz: ZoneInfo,
+    *,
+    now: datetime,
+    busy: Sequence[Interval],
+) -> list[Interval]:
     hours = db.execute(
         select(BusinessHours.opens_at, BusinessHours.closes_at).where(
             BusinessHours.weekday == day.weekday()
         )
     ).all()
-    slots = compute_slots(
+    return compute_slots(
         day=day,
         tz=tz,
         ranges=[(row.opens_at, row.closes_at) for row in hours],
         duration=timedelta(minutes=service.duration_minutes),
-        # Todavía no hay reservas: cuando exista el modelo Booking, aquí se pasarán las citas
-        # confirmadas que se solapan con el día.
-        busy=[],
+        busy=busy,
         now=now,
     )
-    return DayAvailability(timezone=settings.timezone, slots=slots)
+
+
+def _confirmed_busy(db: Session, day: date) -> list[Interval]:
+    """Citas confirmadas que pueden tocar `day` (fecha local del negocio).
+
+    La ventana es el día en UTC con un día de margen por cada lado: así no hace falta calcular
+    la medianoche local (que en algunos cambios de hora ni existe) y `compute_slots` descarta
+    luego lo que no se solapa de verdad.
+    """
+    midnight = datetime.combine(day, time(), tzinfo=UTC)
+    low, high = midnight - timedelta(days=1), midnight + timedelta(days=2)
+    rows = db.execute(
+        select(Booking.starts_at, Booking.ends_at).where(
+            # El estado va como literal SQL y no como parámetro: el índice de la restricción
+            # es parcial (WHERE status = 'confirmed') y Postgres solo lo usa si ve ese valor
+            # en la consulta; con un parámetro, un plan genérico preparado no podría.
+            Booking.status == literal_column("'confirmed'"),
+            func.tstzrange(Booking.starts_at, Booking.ends_at).op("&&")(func.tstzrange(low, high)),
+        )
+    ).all()
+    return [Interval(row.starts_at, row.ends_at) for row in rows]
 
 
 def _overlaps(start: datetime, end: datetime, busy: Sequence[Interval]) -> bool:
