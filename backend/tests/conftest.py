@@ -18,6 +18,7 @@ import os
 os.environ.setdefault("JWT_SECRET", "clave-solo-para-tests-no-usar-en-produccion")
 
 from collections.abc import Callable, Generator
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -32,7 +33,7 @@ from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import get_db
 from app.main import app
-from app.models import Service, User, UserRole
+from app.models import Booking, BookingStatus, Service, User, UserRole
 
 # Contraseña de los usuarios que crea la fixture `create_user`.
 DEFAULT_PASSWORD = "contrasena-segura"
@@ -151,7 +152,9 @@ def create_user(db_session: Session) -> Callable[..., User]:
             email=email, hashed_password=hash_password(password), full_name=full_name, role=role
         )
         db_session.add(user)
-        db_session.flush()
+        # commit (no flush), por la misma razón que en `make_service`: el usuario "ya existía"
+        # antes de la petición y no debe perderse si la API hace rollback (p. ej. tras un 409).
+        db_session.commit()
         return user
 
     return _create_user
@@ -177,3 +180,33 @@ def make_service(db_session: Session) -> Callable[..., Service]:
         return service
 
     return _make_service
+
+
+@pytest.fixture
+def make_booking(db_session: Session) -> Callable[..., Booking]:
+    """Fábrica de citas ya guardadas, para preparar lo que "ya estaba reservado".
+
+    Uso: `make_booking(client, service, starts_at)`. Si no se da `ends_at`, dura lo que el
+    servicio. `status=BookingStatus.CANCELLED` crea una cita cancelada.
+    """
+
+    def _make_booking(
+        client: User,
+        service: Service,
+        starts_at: datetime,
+        *,
+        ends_at: datetime | None = None,
+        status: BookingStatus = BookingStatus.CONFIRMED,
+    ) -> Booking:
+        booking = Booking(
+            client_id=client.id,
+            service_id=service.id,
+            starts_at=starts_at,
+            ends_at=ends_at or starts_at + timedelta(minutes=service.duration_minutes),
+            status=status,
+        )
+        db_session.add(booking)
+        db_session.commit()  # commit por la misma razón que en `make_service`
+        return booking
+
+    return _make_booking
