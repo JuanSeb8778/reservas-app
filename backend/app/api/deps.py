@@ -3,6 +3,7 @@
 Uso en un endpoint:
     def mi_ruta(user: CurrentUser, db: DbSession): ...
     def solo_admin(admin: AdminUser): ...
+    def solo_cliente(client: ClientUser): ...
 """
 
 from datetime import UTC, datetime
@@ -100,3 +101,14 @@ def require_admin(user: CurrentUser) -> User:
 
 
 AdminUser = Annotated[User, Depends(require_admin)]
+
+
+def require_client(user: CurrentUser) -> User:
+    if user.role != UserRole.CLIENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="No tienes permiso para esta acción"
+        )
+    return user
+
+
+ClientUser = Annotated[User, Depends(require_client)]
