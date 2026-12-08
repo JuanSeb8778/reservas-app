@@ -13,12 +13,19 @@ import { Skeleton } from './Skeleton'
 // la nueva página para que el lector de pantalla la anuncie y el teclado empiece desde ahí.
 // Se compara con la ruta anterior (y no con "es el primer render") porque StrictMode
 // ejecuta los efectos dos veces al montar.
+// Una página puede pedir otro destino marcando un elemento con `data-autofocus` (p. ej. el
+// título de "Hora" al volver con una hora perdida). Este efecto corre después de los de las
+// páginas (los efectos de los padres van al final), así que la página no puede hacerlo ella
+// misma: lo haría y Layout lo pisaría con el h1.
 function useFocusOnNavigation(pathname: string) {
   const previous = useRef(pathname)
   useEffect(() => {
     if (previous.current === pathname) return
     previous.current = pathname
-    const target = document.querySelector<HTMLElement>('#main h1') ?? document.getElementById('main')
+    const target =
+      document.querySelector<HTMLElement>('#main [data-autofocus]') ??
+      document.querySelector<HTMLElement>('#main h1') ??
+      document.getElementById('main')
     target?.focus()
   }, [pathname])
 }
@@ -60,21 +67,24 @@ function SessionNav() {
   const firstName = session.user.full_name.split(/\s+/)[0]
 
   return (
-    <nav aria-label="Principal" className="flex items-center gap-1 sm:gap-2">
-      {session.user.role === 'admin' && (
-        <NavLink to="/admin" className={buttonClasses('ghost', 'px-3')}>
+    <nav aria-label="Principal" className="flex items-center gap-0.5 sm:gap-2">
+      {/* El administrador no reserva, así que no tiene "Mis citas": además libera sitio en
+          móvil, donde Panel + Mis citas + Salir no caben en 360 px. */}
+      {session.user.role === 'admin' ? (
+        <NavLink to="/admin" className={buttonClasses('ghost', 'px-2.5 whitespace-nowrap sm:px-3')}>
           {({ isActive }) => <span className={isActive ? 'marker' : ''}>Panel</span>}
         </NavLink>
+      ) : (
+        <NavLink to="/mis-citas" className={buttonClasses('ghost', 'px-2.5 whitespace-nowrap sm:px-3')}>
+          {({ isActive }) => <span className={isActive ? 'marker' : ''}>Mis citas</span>}
+        </NavLink>
       )}
-      <NavLink to="/mis-citas" className={buttonClasses('ghost', 'px-3')}>
-        {({ isActive }) => <span className={isActive ? 'marker' : ''}>Mis citas</span>}
-      </NavLink>
       <span className="hidden max-w-[16ch] truncate px-2 text-sm text-muted md:inline">
         Hola, {firstName}
       </span>
       <Button
         variant="secondary"
-        className="px-3"
+        className="px-2.5 whitespace-nowrap sm:px-3"
         pending={logout.isPending}
         pendingLabel="Saliendo…"
         onClick={() => logout.mutate()}
