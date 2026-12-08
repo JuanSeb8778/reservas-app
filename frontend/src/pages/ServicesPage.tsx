@@ -1,10 +1,12 @@
-import { useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useRef } from 'react'
 import { useLocation } from 'react-router'
 
+import { Loadable } from '../components/Loadable'
 import { Notice } from '../components/Notice'
 import { Page } from '../components/Page'
 import { QueryError } from '../components/QueryError'
-import { LoadingRegion, Skeleton } from '../components/Skeleton'
+import { SHEET_HEADING } from '../components/sheetStyles'
+import { Skeleton } from '../components/Skeleton'
 import { InfoIcon } from '../components/icons'
 import { TodaySummary, WeekHours, WeekHoursSkeleton } from '../features/business/BusinessHours'
 import { deviceClockDiffers, timezoneLabel, weekdayInTimezone } from '../features/business/format'
@@ -12,12 +14,8 @@ import { useBusinessHours, useBusinessSettings } from '../features/business/useB
 import { ServiceList, ServiceListEmpty, ServiceListSkeleton } from '../features/services/ServiceList'
 import { useServices } from '../features/services/useServices'
 import { getNotice } from '../lib/navigationState'
-import { useDelayedFlag } from '../lib/useDelayedFlag'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
-
-// Título de cada hoja: una etiqueta pequeña dentro del panel, como el encabezado de una agenda.
-const SHEET_HEADING =
-  'scroll-mt-6 font-sans text-xs font-semibold tracking-[0.14em] text-muted uppercase'
+import { useZoneError } from '../lib/useZoneError'
 
 // Portada pública: la carta de servicios y el horario del negocio. Se pide todo en paralelo;
 // cada zona tiene su propio skeleton y su propio error, así un fallo en el horario no impide
@@ -162,57 +160,4 @@ export function ServicesPage() {
       </div>
     </Page>
   )
-}
-
-// Zona que carga: durante los primeros 200 ms no se ve nada (si la API responde rápido, no
-// hay parpadeo), pero el skeleton ya ocupa su sitio de forma invisible para que la página no
-// salte cuando aparezca.
-function Loadable({
-  pending,
-  label,
-  skeleton,
-  children,
-}: {
-  pending: boolean
-  label: string
-  skeleton: ReactNode
-  children: ReactNode
-}) {
-  const showSkeleton = useDelayedFlag(pending)
-  if (showSkeleton) return <LoadingRegion label={label}>{skeleton}</LoadingRegion>
-  if (pending) return <div className="invisible">{skeleton}</div>
-  return children
-}
-
-type ZoneQuery = { data: unknown; error: Error | null; isFetching: boolean }
-
-// Error de una zona y su botón "Reintentar".
-// - Si ya hay datos y falla una recarga en segundo plano, se siguen mostrando los datos.
-// - Al volver a pedir una consulta que nunca tuvo datos (con el botón o sola, al volver a la
-//   pestaña), TanStack Query la devuelve a "pending" y borra el error: el mensaje y el botón
-//   desaparecerían a mitad de la carga y el foco caería en el vacío. Por eso se recuerda el
-//   último error mientras dura la carga: el botón sigue ahí ("Reintentando…", con el foco)
-//   hasta saber el resultado.
-// - Si el reintento con el botón sale bien, el botón desaparece y el foco pasa al título de la
-//   zona; si falla, se queda en el botón.
-function useZoneError(
-  query: ZoneQuery,
-  heading: RefObject<HTMLHeadingElement | null>,
-  refetch: () => Promise<{ isSuccess: boolean }>,
-) {
-  const current = query.data === undefined ? query.error : null
-  const [lastError, setLastError] = useState<Error | null>(null)
-  // Ajuste de estado durante el render (patrón recomendado por React en vez de un efecto):
-  // se guarda cada error nuevo y se olvida cuando la carga termina sin error.
-  if (current && current !== lastError) setLastError(current)
-  if (!current && !query.isFetching && lastError) setLastError(null)
-
-  const error = current ?? (query.isFetching ? lastError : null)
-
-  async function retry() {
-    const result = await refetch()
-    if (result.isSuccess) heading.current?.focus()
-  }
-
-  return { error, retrying: error !== null && query.isFetching, retry }
 }

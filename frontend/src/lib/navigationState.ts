@@ -37,6 +37,13 @@ export function getFrom(state: unknown): string | undefined {
   }
 }
 
+// Hora ("HH:MM") que alguien apartó justo antes que el usuario (un 409 al confirmar). La página
+// de horas la muestra tachada para explicar por qué ya no está.
+export function getLostTime(state: unknown) {
+  const lost = readString(state, 'lost')
+  return lost && /^([01]\d|2[0-3]):[0-5]\d$/.test(lost) ? lost : undefined
+}
+
 export function getRedirectTarget(state: unknown) {
   return getFrom(state) ?? '/mis-citas'
 }

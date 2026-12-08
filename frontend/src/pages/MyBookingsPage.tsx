@@ -5,8 +5,7 @@ import { useDocumentTitle } from '../lib/useDocumentTitle'
 // Horas de ejemplo para dibujar la hoja vacía de la agenda (decorativas).
 const EMPTY_ROWS = ['09:00', '09:30', '10:00', '10:30']
 
-// Página protegida. Por ahora solo muestra el estado vacío; las citas llegan con el
-// modelo Booking (ver docs/PLAN.md).
+// Página protegida. Por ahora solo avisa de que la lista está en camino (ver docs/PLAN.md).
 export function MyBookingsPage() {
   useDocumentTitle('Mis citas')
   const { user } = useSession()
@@ -19,7 +18,7 @@ export function MyBookingsPage() {
       </h1>
       {/* overflow-wrap:anywhere: un nombre larguísimo sin espacios no desborda la pantalla. */}
       <p className="mt-2 text-muted [overflow-wrap:anywhere]">
-        {firstName ? `Hola, ${firstName}. ` : ''}Aquí verás las citas que reserves.
+        {firstName ? `Hola, ${firstName}. ` : ''}Pronto verás aquí tus citas.
       </p>
 
       <section
@@ -28,10 +27,10 @@ export function MyBookingsPage() {
       >
         <div className="px-5 pt-6 sm:px-8 sm:pt-8">
           <h2 id="empty-bookings" className="text-2xl font-bold">
-            Todavía no tienes <span className="marker">ninguna</span> cita
+            Tu lista de citas llega <span className="marker">pronto</span>
           </h2>
           <p className="mt-2 max-w-prose text-muted">
-            Pronto podrás elegir un servicio, ver las horas libres y apartar la tuya desde aquí.
+            Las citas que reserves ya quedan guardadas; en cuanto esta lista esté lista, las verás aquí.
           </p>
         </div>
         {/* Hoja de agenda en blanco: refuerza que el espacio está listo para tus citas. */}

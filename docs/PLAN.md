@@ -104,7 +104,11 @@ Limitaciones conocidas y pendientes (decididas al implementar la autenticación)
       calcula el servidor. Hora que no es un hueco válido → 422; hueco ya ocupado → 409, tanto
       por la comprobación previa como por la restricción si dos peticiones llegan a la vez.
       Test de concurrencia con dos conexiones reales
-- [ ] Flujo de reserva en el frontend (elegir servicio → día → hora → confirmar)
+- [x] Flujo de reserva en el frontend (elegir servicio → día → hora → confirmar). Diseño "la
+      ficha de cita": `/reservar?servicio=&dia=&hora=` (la selección vive en la URL y sobrevive
+      al login), `/reservar/confirmar` y `/reservar/listo`. Semana de días y horas con radios
+      nativos, horas en la zona del negocio. Sin sesión, el login devuelve a la confirmación;
+      los admin no reservan. Un 409 deja la hora tachada y el foco en "Elegir otra hora"
 - [ ] Página "Mis citas" para el cliente
 
 ### Fase 2 – Funcionalidad completa

@@ -13,6 +13,9 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
+    // Dentro de Docker, con una carpeta de Windows/OneDrive montada, los eventos de archivo no
+    // llegan al contenedor y Vite no vería los cambios: se revisan los archivos cada 300 ms.
+    watch: { usePolling: true, interval: 300 },
     proxy: {
       '/api': { target: apiTarget, changeOrigin: true },
     },

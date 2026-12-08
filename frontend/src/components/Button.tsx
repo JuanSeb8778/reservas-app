@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, MouseEvent } from 'react'
+import type { ButtonHTMLAttributes, MouseEvent, Ref } from 'react'
 
 import { buttonClasses, type ButtonVariant } from './buttonStyles'
 
@@ -6,6 +6,8 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant
   pending?: boolean
   pendingLabel?: string
+  // En React 19 `ref` llega como una prop más: permite mover el foco al botón.
+  ref?: Ref<HTMLButtonElement>
 }
 
 // Mientras `pending`, el botón no usa `disabled`: con disabled el foco se pierde y los

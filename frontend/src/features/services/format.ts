@@ -77,3 +77,8 @@ export function formatDurationSpoken(minutes: number) {
   if (rest > 0) parts.push(`${rest} ${rest === 1 ? 'minuto' : 'minutos'}`)
   return parts.join(' ')
 }
+
+// "45 min · $25.000": duración y precio en una línea (la ficha de la cita).
+export function formatServiceSummary(durationMinutes: number, price: string, currency?: string) {
+  return `${formatDuration(durationMinutes)} · ${formatPrice(price, currency)}`
+}

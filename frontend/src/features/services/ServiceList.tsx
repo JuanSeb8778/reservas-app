@@ -1,4 +1,7 @@
+import { Link } from 'react-router'
+
 import { ClockIcon } from '../../components/icons'
+import { linkClasses } from '../../components/buttonStyles'
 import { Skeleton } from '../../components/Skeleton'
 import { formatDuration, formatDurationSpoken, formatPrice, formatPriceSpoken } from './format'
 import type { Service } from './types'
@@ -43,11 +46,19 @@ function ServiceItem({ service, currency }: { service: Service; currency?: strin
           {service.description}
         </p>
       )}
-      <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted tabular-nums">
-        <ClockIcon className="size-4 shrink-0" />
-        <span aria-hidden="true">{formatDuration(service.duration_minutes)}</span>
-        <span className="sr-only">Duración: {formatDurationSpoken(service.duration_minutes)}</span>
-      </p>
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <p className="inline-flex items-center gap-1.5 text-sm font-medium text-muted tabular-nums">
+          <ClockIcon className="size-4 shrink-0" />
+          <span aria-hidden="true">{formatDuration(service.duration_minutes)}</span>
+          <span className="sr-only">Duración: {formatDurationSpoken(service.duration_minutes)}</span>
+        </p>
+        <Link
+          to={`/reservar?servicio=${service.id}`}
+          className={`${linkClasses} inline-flex min-h-11 items-center text-[0.9375rem]`}
+        >
+          Reservar<span className="sr-only"> {service.name}</span>
+        </Link>
+      </div>
     </li>
   )
 }
