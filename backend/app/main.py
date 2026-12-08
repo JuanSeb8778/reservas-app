@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from app.api.routes import (
     auth,
     availability,
+    bookings,
     business_hours,
     business_settings,
     health,
@@ -61,3 +62,4 @@ app.include_router(business_settings.router, prefix="/api")
 app.include_router(services.router, prefix="/api")
 app.include_router(business_hours.router, prefix="/api")
 app.include_router(availability.router, prefix="/api")
+app.include_router(bookings.router, prefix="/api")

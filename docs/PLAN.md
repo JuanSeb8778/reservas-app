@@ -61,6 +61,9 @@ Limitaciones conocidas y pendientes (decididas al implementar la autenticación)
   peticiones públicas sin token tras una renovación fallida.
 - Si el logout no llega al servidor (sin conexión), la cookie sigue viva: la interfaz avisa al
   usuario de que vuelva a cerrar sesión cuando tenga conexión.
+- Sin límite de citas por cliente: con un script, una sola cuenta podría ocupar todos los huecos
+  de los próximos 60 días. Decidido: tope de 3 citas futuras confirmadas por cliente (409 al
+  pasarlo), que se hará junto con cancelar citas (Fase 2) para que el cliente pueda liberar cupo.
 - **Despliegue:** con frontend y API en dominios distintos (Vercel + Render), `SameSite=Lax`
   impide enviar la cookie. Habrá que servir la API bajo el mismo dominio (rewrite de `/api` en
   Vercel) o usar `SameSite=None; Secure` con protección CSRF.
@@ -93,9 +96,14 @@ Limitaciones conocidas y pendientes (decididas al implementar la autenticación)
       Público. Huecos cada 15 min desde la apertura de cada tramo, el servicio cabe entero en
       el tramo, horas en UTC (el frontend las muestra en la zona del negocio). Fecha pasada o
       a más de 60 días → 422. Cambios de hora: las horas inexistentes no se ofrecen y la
-      repetida sale una vez. El cálculo (`compute_slots`) ya recibe las citas ocupadas: falta
-      pasarle las confirmadas cuando exista `Booking`
-- [ ] Modelo `Booking` con restricción de exclusión + `POST /api/bookings` + tests de solapamiento
+      repetida sale una vez. Las citas confirmadas se descuentan de los huecos
+- [x] Modelo `Booking` con restricción de exclusión + `POST /api/bookings` + tests de solapamiento.
+      `EXCLUDE USING gist (tstzrange(starts_at, ends_at) WITH &&) WHERE status = 'confirmed'`
+      (rangos `[)`: una cita que empieza cuando acaba otra no choca) y `CHECK ends_at > starts_at`.
+      Solo clientes (admin → 403). El cuerpo lleva `service_id` + `starts_at`; `ends_at` lo
+      calcula el servidor. Hora que no es un hueco válido → 422; hueco ya ocupado → 409, tanto
+      por la comprobación previa como por la restricción si dos peticiones llegan a la vez.
+      Test de concurrencia con dos conexiones reales
 - [ ] Flujo de reserva en el frontend (elegir servicio → día → hora → confirmar)
 - [ ] Página "Mis citas" para el cliente
 
@@ -106,7 +114,10 @@ Limitaciones conocidas y pendientes (decididas al implementar la autenticación)
       (sin pedir la ubicación) y el admin confirma o cambia; listas de zonas y monedas con
       `Intl.supportedValuesOf`. Avisar de que cambiar la zona mueve la hora local en que se
       muestran las citas y que cambiar la moneda no convierte los precios
-- [ ] Cancelar y reprogramar citas (cliente y admin), con reglas (p. ej. no cancelar con menos de 2 h)
+- [ ] Cancelar y reprogramar citas (cliente y admin), con reglas (p. ej. no cancelar con menos de 2 h).
+      Incluye el tope de 3 citas futuras confirmadas por cliente en `POST /api/bookings` (409),
+      contando con la fila del usuario bloqueada (`SELECT … FOR UPDATE`) para que dos peticiones
+      a la vez no se lo salten
 - [ ] Bloqueos de horario (vacaciones, festivos)
 - [ ] Correos de confirmación y cancelación (Resend o similar), enviados en segundo plano
 - [ ] Script de datos de ejemplo (`seed`) con un admin y servicios de prueba
