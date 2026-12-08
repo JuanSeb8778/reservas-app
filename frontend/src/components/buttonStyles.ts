@@ -2,14 +2,19 @@
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost'
 
 const base =
-  'relative inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-control px-4 text-[0.9375rem] font-semibold transition-colors duration-150 aria-disabled:cursor-progress'
+  'relative inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-control px-4 text-[0.9375rem] font-semibold transition-colors duration-150 aria-disabled:cursor-progress forced-colors:border-[ButtonText]'
 
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-tinta text-white hover:bg-tinta-hover',
+  // Borde transparente: sin fondos (modo de alto contraste) el botón conserva su contorno.
+  primary: 'border border-transparent bg-tinta text-white hover:bg-tinta-hover',
   secondary: 'border border-field bg-surface text-ink hover:bg-paper',
-  ghost: 'text-ink hover:bg-ink/5',
+  ghost: 'border border-transparent text-ink hover:bg-ink/5',
 }
 
 export function buttonClasses(variant: ButtonVariant = 'primary', className = '') {
   return `${base} ${variants[variant]} ${className}`
 }
+
+// Enlace de texto dentro de una frase o junto a un título.
+export const linkClasses =
+  'font-semibold text-tinta underline decoration-2 underline-offset-4 hover:text-tinta-hover'

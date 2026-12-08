@@ -89,3 +89,19 @@ export function BrandIcon({ className = 'size-6' }: IconProps) {
     </svg>
   )
 }
+
+export function ChevronLeftIcon({ className = 'size-5' }: IconProps) {
+  return (
+    <svg {...svgProps} className={className}>
+      <path d="m15 6-6 6 6 6" />
+    </svg>
+  )
+}
+
+export function ChevronRightIcon({ className = 'size-5' }: IconProps) {
+  return (
+    <svg {...svgProps} className={className}>
+      <path d="m9 6 6 6-6 6" />
+    </svg>
+  )
+}
