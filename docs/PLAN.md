@@ -62,8 +62,8 @@ Limitaciones conocidas y pendientes (decididas al implementar la autenticación)
 - Si el logout no llega al servidor (sin conexión), la cookie sigue viva: la interfaz avisa al
   usuario de que vuelva a cerrar sesión cuando tenga conexión.
 - Sin límite de citas por cliente: con un script, una sola cuenta podría ocupar todos los huecos
-  de los próximos 60 días. Pendiente de decidir un tope de citas futuras por cliente (contando
-  con la fila del usuario bloqueada para que dos peticiones a la vez no se lo salten).
+  de los próximos 60 días. Decidido: tope de 3 citas futuras confirmadas por cliente (409 al
+  pasarlo), que se hará junto con cancelar citas (Fase 2) para que el cliente pueda liberar cupo.
 - **Despliegue:** con frontend y API en dominios distintos (Vercel + Render), `SameSite=Lax`
   impide enviar la cookie. Habrá que servir la API bajo el mismo dominio (rewrite de `/api` en
   Vercel) o usar `SameSite=None; Secure` con protección CSRF.
@@ -114,7 +114,10 @@ Limitaciones conocidas y pendientes (decididas al implementar la autenticación)
       (sin pedir la ubicación) y el admin confirma o cambia; listas de zonas y monedas con
       `Intl.supportedValuesOf`. Avisar de que cambiar la zona mueve la hora local en que se
       muestran las citas y que cambiar la moneda no convierte los precios
-- [ ] Cancelar y reprogramar citas (cliente y admin), con reglas (p. ej. no cancelar con menos de 2 h)
+- [ ] Cancelar y reprogramar citas (cliente y admin), con reglas (p. ej. no cancelar con menos de 2 h).
+      Incluye el tope de 3 citas futuras confirmadas por cliente en `POST /api/bookings` (409),
+      contando con la fila del usuario bloqueada (`SELECT … FOR UPDATE`) para que dos peticiones
+      a la vez no se lo salten
 - [ ] Bloqueos de horario (vacaciones, festivos)
 - [ ] Correos de confirmación y cancelación (Resend o similar), enviados en segundo plano
 - [ ] Script de datos de ejemplo (`seed`) con un admin y servicios de prueba
