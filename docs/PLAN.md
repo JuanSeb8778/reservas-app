@@ -19,7 +19,7 @@ Más adelante se puede añadir una tabla `staff` para varios profesionales.
 | `business_settings` | id (siempre 1), timezone (IANA, p. ej. `America/Bogota`), currency (ISO 4217, p. ej. `COP`) |
 | `services` | id, name (único sin distinguir mayúsculas), description, duration_minutes (5–480, múltiplo de 5), price (Numeric), is_active, created_at |
 | `business_hours` | id, weekday (0=lunes … 6=domingo), opens_at, closes_at (hora local del negocio; sin tramos solapados ni contiguos, garantizado con `EXCLUDE`) |
-| `bookings` | id, client_id → users, service_id → services, starts_at, ends_at, status (`confirmed`/`cancelled`), created_at |
+| `bookings` | id, client_id → users, service_id → services, starts_at, ends_at, status (`confirmed`/`cancelled`), price (copia del precio al reservar), cancelled_at (solo si está cancelada), created_at |
 
 Reglas importantes:
 - Fechas y horas se guardan como `timestamptz` en UTC. La zona horaria del negocio vive en la
@@ -61,9 +61,11 @@ Limitaciones conocidas y pendientes (decididas al implementar la autenticación)
   peticiones públicas sin token tras una renovación fallida.
 - Si el logout no llega al servidor (sin conexión), la cookie sigue viva: la interfaz avisa al
   usuario de que vuelva a cerrar sesión cuando tenga conexión.
-- Sin límite de citas por cliente: con un script, una sola cuenta podría ocupar todos los huecos
-  de los próximos 60 días. Decidido: tope de 3 citas futuras confirmadas por cliente (409 al
-  pasarlo), que se hará junto con cancelar citas (Fase 2) para que el cliente pueda liberar cupo.
+- Tope de 3 citas por venir por cliente (hecho en la Fase 2). Una sola persona con varias
+  cuentas aún podría ocupar muchos huecos; se aceptará hasta tener rate limiting (Fase 3).
+- El tope de 3 y el corte de 2 h para cancelar son constantes en el código
+  (`services/bookings.py`), no ajustes del negocio. El tope depende del aislamiento READ
+  COMMITTED de PostgreSQL (el predeterminado).
 - `GET /api/bookings/me` devuelve como mucho 50 citas por sección (próximas / historial), sin
   paginación; la página avisa cuando llega al tope. Si el historial crece: paginación por cursor
   (`before=<starts_at,id>`).
@@ -125,10 +127,17 @@ Limitaciones conocidas y pendientes (decididas al implementar la autenticación)
       (sin pedir la ubicación) y el admin confirma o cambia; listas de zonas y monedas con
       `Intl.supportedValuesOf`. Avisar de que cambiar la zona mueve la hora local en que se
       muestran las citas y que cambiar la moneda no convierte los precios
-- [ ] Cancelar y reprogramar citas (cliente y admin), con reglas (p. ej. no cancelar con menos de 2 h).
-      Incluye el tope de 3 citas futuras confirmadas por cliente en `POST /api/bookings` (409),
-      contando con la fila del usuario bloqueada (`SELECT … FOR UPDATE`) para que dos peticiones
-      a la vez no se lo salten
+- [x] Cancelar citas (cliente) + tope de 3 citas por venir. `POST /api/bookings/{id}/cancel`:
+      la cita de otro cliente da el mismo 404 que una que no existe; se puede cancelar hasta 2 h
+      antes (con menos, o ya empezada → 409); cancelar dos veces devuelve 200 sin cambios. La
+      cita guarda `cancelled_at` (CHECK: existe si y solo si está cancelada). El tope cuenta las
+      mismas citas que "Próximas" (una en curso cuenta) con la fila del usuario bloqueada
+      (`FOR NO KEY UPDATE`) para que dos reservas a la vez no se lo salten. Los 409 llevan un
+      `code` (`slot_taken`, `booking_limit_reached`, `cancellation_closed`). Interfaz:
+      confirmación en el mismo sitio de la cita, sin ventana modal
+- [ ] Reprogramar citas (cliente), con las mismas reglas que cancelar; bloquear primero la fila
+      del usuario y después la de la cita
+- [ ] Cancelar citas desde el admin, guardando quién canceló (`cancelled_by`)
 - [ ] Bloqueos de horario (vacaciones, festivos)
 - [ ] Correos de confirmación y cancelación (Resend o similar), enviados en segundo plano
 - [ ] Script de datos de ejemplo (`seed`) con un admin y servicios de prueba
