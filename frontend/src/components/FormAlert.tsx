@@ -1,4 +1,5 @@
 import { AlertIcon } from './icons'
+import { DANGER_ALERT } from './alertStyles'
 
 // Error general de un formulario (p. ej. "Correo o contraseña incorrectos").
 // El contenedor role="alert" existe siempre (vacío si no hay error) y nunca se oculta con
@@ -9,7 +10,7 @@ export function FormAlert({ message, className = '' }: { message?: string | null
     <div role="alert">
       {message && (
         <p
-          className={`flex items-start gap-2.5 rounded-control border-l-4 border-danger bg-danger-soft px-3.5 py-3 text-sm text-ink ${className}`}
+          className={`${DANGER_ALERT} ${className}`}
         >
           <AlertIcon className="mt-0.5 size-4 shrink-0 text-danger" />
           <span>{message}</span>

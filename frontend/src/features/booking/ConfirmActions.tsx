@@ -8,9 +8,11 @@ import { Notice } from '../../components/Notice'
 import { Skeleton } from '../../components/Skeleton'
 import { buttonClasses } from '../../components/buttonStyles'
 import { AlertIcon } from '../../components/icons'
-import { ApiError } from '../../lib/api'
+import { DANGER_ALERT } from '../../components/alertStyles'
 import type { Session } from '../auth/useSession'
+import { conflictStatus, isLimitError } from './errors'
 import { ADMIN_NOTICE } from './messages'
+import { CapReached } from './StateBlocks'
 import type { useCreateBooking } from './useCreateBooking'
 
 // Qué hace la persona bajo la ficha: iniciar sesión, (si es admin) volver al panel, o confirmar.
@@ -29,10 +31,8 @@ export function ConfirmActions({
   onConfirm: () => void
   onChooseAnother: (conflictStatus: 409 | 422) => void
 }) {
-  const conflict =
-    create.error instanceof ApiError && (create.error.status === 409 || create.error.status === 422)
-      ? create.error.status
-      : null
+  const conflict = conflictStatus(create.error)
+  const limitReached = isLimitError(create.error)
 
   // Tras un 409/422 el botón "Elegir otra hora" recibe el foco: es lo único útil que queda.
   const chooseAnother = useRef<HTMLButtonElement>(null)
@@ -81,12 +81,14 @@ export function ConfirmActions({
 
   return (
     <div className="grid gap-4">
-      {conflict ? (
+      {limitReached ? (
+        <CapReached />
+      ) : conflict ? (
         <>
           {/* Un solo anuncio: el botón enfocado lleva este mensaje como descripción. */}
           <p
             id="booking-conflict"
-            className="flex items-start gap-2.5 rounded-control border-l-4 border-danger bg-danger-soft px-3.5 py-3 text-sm text-ink"
+            className={DANGER_ALERT}
           >
             <AlertIcon className="mt-0.5 size-4 shrink-0 text-danger" />
             <span>

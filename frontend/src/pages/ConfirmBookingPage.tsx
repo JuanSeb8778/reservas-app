@@ -14,6 +14,7 @@ import { capitalize, deviceClockDiffers } from '../features/business/format'
 import { formatDayLong, formatDeviceClock, formatSlotTime } from '../features/booking/format'
 import { bookingSearch, DONE_PATH, PICKER_PATH, readBookingParams } from '../features/booking/params'
 import { findSlot } from '../features/booking/slots'
+import { conflictStatus, isLimitError } from '../features/booking/errors'
 import { ServiceGone, SlotGone } from '../features/booking/StateBlocks'
 import type { Slot } from '../features/booking/types'
 import { useAvailability } from '../features/booking/useAvailability'
@@ -53,9 +54,9 @@ export function ConfirmBookingPage() {
   // pantalla debe seguir mostrando la cita que se está apartando, no "la hora ya no está".
   const [locked, setLocked] = useState<Slot | null>(null)
   const found = params.time ? findSlot(availability.data, params.time) : undefined
-  const conflict =
-    create.error instanceof ApiError && (create.error.status === 409 || create.error.status === 422)
-  const settled = create.isPending || create.isSuccess || conflict
+  // El tope de citas no es un conflicto de la hora: la ficha sigue mostrando esa hora libre.
+  const conflict = conflictStatus(create.error) !== null
+  const settled = create.isPending || create.isSuccess || conflict || isLimitError(create.error)
   const slot = settled ? locked : found
 
   // Parámetros incompletos o inválidos: se vuelve a elegir, conservando lo que sí vale.
