@@ -13,6 +13,7 @@
   --color-tinta: #2a35a8; /* acciones principales y foco */
   --color-tinta-hover: #232c8c;
   --color-danger: #b42318;
+  --color-danger-hover: #912018;
   --color-danger-soft: #fef3f2;
   --color-highlight: #ffe15a; /* resaltador: usar como mucho 1–2 veces por pantalla */
   --color-highlight-edge: #e9c622;

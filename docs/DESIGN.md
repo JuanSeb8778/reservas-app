@@ -15,7 +15,8 @@ vista y nada genérica. Los tokens viven en `frontend/src/index.css` (`@theme` d
 | `line` | `#E2E4EC` | Separadores decorativos |
 | `field` | `#7C829A` | Borde de campos y controles (3.8:1, cumple el 3:1 de WCAG) |
 | `tinta` | `#2A35A8` | Botón principal, enlaces y anillo de foco (texto blanco: 9.7:1) |
-| `danger` / `danger-soft` | `#B42318` / `#FEF3F2` | Errores |
+| `danger` / `danger-soft` | `#B42318` / `#FEF3F2` | Errores y botón `danger` (texto blanco: 6.5:1) |
+| `danger-hover` | `#912018` | Hover del botón `danger` |
 | `highlight` | `#FFE15A` | Resaltador (texto `ink` encima) |
 | `taken` | `#6B7189` | Horas ocupadas: siempre tachadas y con borde discontinuo |
 | `skeleton` | `#E4E6EE` | Bloques de carga |
@@ -29,6 +30,11 @@ vista y nada genérica. Los tokens viven en `frontend/src/index.css` (`@theme` d
   envía la IP de los visitantes a terceros y se puede usar una CSP estricta.
 
 ## Reglas
+
+- **Botón `danger`** (`buttonClasses('danger')`): solo para confirmar una acción destructiva
+  (p. ej. "Sí, cancelar" una cita), nunca como acción principal de una pantalla. Siempre va
+  junto a una salida clara ("No, mantenerla") y la confirmación se hace en el mismo sitio, sin
+  diálogo.
 
 - **Resaltador con moderación:** como mucho una palabra del título y un elemento por pantalla
   (utilidad `marker`). Si todo está resaltado, nada lo está.

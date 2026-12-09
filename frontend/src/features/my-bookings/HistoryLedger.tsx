@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react'
 
 import { Button } from '../../components/Button'
+import { FOCUS_RING } from '../../components/sheetStyles'
 import { formatMonthYear } from '../booking/format'
 import { JustBooked } from './JustBooked'
 import { API_LIMIT, groupByMonth, type BookingView } from './view'
 
 const PAGE_SIZE = 10
-// El foco por programa no muestra anillo (regla global de [tabindex='-1']); aquí sí hace falta,
-// para ver dónde cayó tras "Ver más". Inset: la hoja recorta (overflow-hidden) lo que sobresale.
-const FOCUS_RING = 'focus:outline-2 focus:outline-solid focus:outline-tinta focus:-outline-offset-2'
 
 // Historial como libro de cuentas: filas agrupadas por mes, de la más reciente a la más antigua.
 // Se muestran 10 y "Ver más" revela otras 10 de las que ya llegaron (no hay otra petición).

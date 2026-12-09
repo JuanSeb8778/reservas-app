@@ -41,6 +41,12 @@ class Booking(Base):
         # Estricto (>): un rango vacío no se solapa con nada y se colaría por la exclusión.
         CheckConstraint("ends_at > starts_at", name="ends_after_starts"),
         CheckConstraint("price >= 0", name="price_non_negative"),
+        # Una cita está cancelada si y solo si tiene fecha de cancelación: el estado y la fecha
+        # no pueden contradecirse.
+        CheckConstraint(
+            "(status = 'cancelled') = (cancelled_at IS NOT NULL)",
+            name="cancelled_at_matches_status",
+        ),
         # Dos citas confirmadas no pueden solaparse en el tiempo (&&), da igual el servicio ni
         # el cliente: el negocio atiende de una en una. Solo cuentan las confirmadas (where),
         # así una cita cancelada libera el hueco. tstzrange usa '[)' por defecto: 9:00–9:30 y
@@ -81,6 +87,8 @@ class Booking(Base):
     # muestra en una cita antigua debe ser el que se pagó, no el de hoy.
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Cuándo se canceló (NULL mientras esté confirmada); lo exige el CHECK de arriba.
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # lazy="raise": una carga perezosa accidental (N+1) falla en voz alta en vez de ser lenta en
     # silencio. Al listar se carga explícitamente con joinedload.
     service: Mapped[Service] = relationship(lazy="raise")

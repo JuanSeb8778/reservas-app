@@ -117,7 +117,10 @@ def test_un_hueco_ya_reservado_da_409(client, business, user, service, make_book
     response = book(client, user, service.id, NINE_ISO)
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Esa hora ya está reservada. Elige otra."}
+    assert response.json() == {
+        "detail": "Esa hora ya está reservada. Elige otra.",
+        "code": "slot_taken",
+    }
 
 
 def test_un_hueco_parcialmente_ocupado_da_409(client, business, user, make_service, make_booking):
@@ -233,7 +236,10 @@ def test_un_solape_que_la_comprobacion_previa_no_vio_da_409(
     response = book(client, user, service.id, NINE_ISO)
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Esa hora ya está reservada. Elige otra."}
+    assert response.json() == {
+        "detail": "Esa hora ya está reservada. Elige otra.",
+        "code": "slot_taken",
+    }
 
 
 def test_un_error_de_integridad_que_no_es_solape_no_se_disfraza_de_409(db_session, user, service):
@@ -327,3 +333,74 @@ def test_la_cita_guarda_el_precio_del_servicio_al_reservar(
     db_session.expire_all()  # que la comprobación lea la base de datos, no la memoria
     assert response.json()["price"] == "20000.00"
     assert db_session.query(Booking).one().price == Decimal("20000.00")
+
+
+# --- Tope de citas por venir ----------------------------------------------------------------
+
+DAY = timedelta(days=1)
+LIMIT_MESSAGE = (
+    "Ya tienes 3 citas por venir, el máximo por persona. Para apartar otra, cancela una de ellas."
+)
+NINE_THIRTY_ISO = "2026-11-19T14:30:00Z"
+
+
+def seed_upcoming(make_booking, user, service, count):
+    return [make_booking(user, service, NOW + (i + 1) * DAY) for i in range(count)]
+
+
+def test_la_tercera_cita_se_acepta_y_la_cuarta_da_409(
+    client, db_session, business, user, service, make_booking
+):
+    seed_upcoming(make_booking, user, service, 2)
+
+    assert book(client, user, service.id, NINE_ISO).status_code == 201
+    response = book(client, user, service.id, NINE_THIRTY_ISO)
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": LIMIT_MESSAGE, "code": "booking_limit_reached"}
+    assert db_session.query(Booking).count() == 3  # la cuarta no se insertó
+
+
+def test_no_cuentan_canceladas_terminadas_ni_las_de_otros(
+    client, business, user, service, create_user, make_booking
+):
+    other = create_user(email="luis@example.com", full_name="Luis")
+    make_booking(user, service, NOW + DAY, status=BookingStatus.CANCELLED)
+    make_booking(user, service, NOW - DAY)  # ya terminó
+    make_booking(user, service, NOW - timedelta(minutes=30))  # termina justo ahora (ends_at == now)
+    for i in range(3):
+        make_booking(other, service, NOW + (i + 2) * DAY)
+
+    assert book(client, user, service.id, NINE_ISO).status_code == 201
+
+
+def test_una_cita_en_curso_cuenta(client, business, user, service, make_booking):
+    make_booking(user, service, NOW - timedelta(minutes=10))  # en curso
+    seed_upcoming(make_booking, user, service, 2)
+
+    response = book(client, user, service.id, NINE_ISO)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "booking_limit_reached"
+
+
+def test_cancelar_una_permite_reservar_otra_vez(client, business, user, service, make_booking):
+    bookings = seed_upcoming(make_booking, user, service, 3)
+    assert book(client, user, service.id, NINE_ISO).status_code == 409
+
+    cancel = client.post(f"/api/bookings/{bookings[0].id}/cancel", headers=auth_headers(user))
+
+    assert cancel.status_code == 200
+    assert book(client, user, service.id, NINE_ISO).status_code == 201
+
+
+def test_en_el_tope_gana_el_mensaje_del_tope_sobre_un_hueco_ocupado(
+    client, business, user, service, create_user, make_booking
+):
+    seed_upcoming(make_booking, user, service, 3)
+    make_booking(create_user(email="luis@example.com", full_name="Luis"), service, NINE)
+
+    response = book(client, user, service.id, NINE_ISO)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "booking_limit_reached"

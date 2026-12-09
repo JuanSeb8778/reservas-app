@@ -18,7 +18,18 @@ def setup(create_user, make_service):
     return create_user(), make_service()
 
 
-def add(db_session, client, service, starts_at, *, ends_at=None, status=BookingStatus.CONFIRMED):
+def add(
+    db_session,
+    client,
+    service,
+    starts_at,
+    *,
+    ends_at=None,
+    status=BookingStatus.CONFIRMED,
+    cancelled_at=...,
+):
+    if cancelled_at is ...:  # por defecto, coherente con el estado (lo exige el CHECK)
+        cancelled_at = START if status == BookingStatus.CANCELLED else None
     booking = Booking(
         client_id=client.id,
         service_id=service.id,
@@ -26,6 +37,7 @@ def add(db_session, client, service, starts_at, *, ends_at=None, status=BookingS
         ends_at=ends_at or starts_at + HALF_HOUR,
         price=service.price,
         status=status,
+        cancelled_at=cancelled_at,
     )
     db_session.add(booking)
     db_session.flush()
@@ -86,6 +98,17 @@ def test_una_cita_cancelada_no_bloquea_el_hueco(db_session, setup):
 
     add(db_session, client, service, START)  # el hueco quedó libre
     add(db_session, client, service, START, status=BookingStatus.CANCELLED)  # y se pueden repetir
+
+
+@pytest.mark.parametrize(
+    ("status", "cancelled_at"),
+    [(BookingStatus.CANCELLED, None), (BookingStatus.CONFIRMED, START)],
+)
+def test_cancelled_at_debe_coincidir_con_el_estado(db_session, setup, status, cancelled_at):
+    client, service = setup
+
+    with pytest.raises(IntegrityError, match="ck_bookings_cancelled_at_matches_status"):
+        add(db_session, client, service, START, status=status, cancelled_at=cancelled_at)
 
 
 @pytest.mark.parametrize("delta", [timedelta(0), timedelta(minutes=-30)])

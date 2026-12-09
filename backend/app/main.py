@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.errors import CodedHTTPException
 from app.api.routes import (
     auth,
     availability,
@@ -52,6 +53,16 @@ async def validation_error_handler(_request: Request, exc: RequestValidationErro
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={"detail": jsonable_encoder(errors)},
+    )
+
+
+@app.exception_handler(CodedHTTPException)
+async def coded_http_exception_handler(_request: Request, exc: CodedHTTPException) -> JSONResponse:
+    """Como el manejador por defecto, pero añade `code` al cuerpo: {"detail": ..., "code": ...}."""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail, "code": exc.code.value},
+        headers=exc.headers,
     )
 
 

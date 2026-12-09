@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { myBookingsQueryKey } from '../auth/session'
 import { createBooking } from './bookingApi'
+import { isLimitError } from './errors'
 import { availabilityQueryKey } from './useAvailability'
 
 export function useCreateBooking() {
@@ -22,6 +23,13 @@ export function useCreateBooking() {
     // refrescan las activas; sin esto "Ver mis citas" pintaría primero la lista vieja.
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: myBookingsQueryKey, refetchType: 'all' })
+    },
+    // Si el tope saltó, la lista en caché estaba desfasada (tenía menos de 3): se refresca para
+    // que /reservar y "Mis citas" muestren el tope.
+    onError: (error) => {
+      if (isLimitError(error)) {
+        void queryClient.invalidateQueries({ queryKey: myBookingsQueryKey, refetchType: 'all' })
+      }
     },
   })
 }

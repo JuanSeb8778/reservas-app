@@ -13,10 +13,12 @@ import { PICKER_PATH } from '../features/booking/params'
 import { deviceClockDiffers } from '../features/business/format'
 import { useBusinessSettings } from '../features/business/useBusiness'
 import { EmptyAgenda } from '../features/my-bookings/EmptyAgenda'
+import { CancelNoticeBanner } from '../features/my-bookings/CancelBooking'
 import { HistoryLedger } from '../features/my-bookings/HistoryLedger'
 import { Lead, TimezoneNote } from '../features/my-bookings/Lead'
 import { HistorySkeleton, LeadSkeleton, UpcomingSkeleton } from '../features/my-bookings/Skeletons'
 import { UpcomingList } from '../features/my-bookings/UpcomingList'
+import { useCancelFlow } from '../features/my-bookings/useCancelFlow'
 import { useMyBookings } from '../features/my-bookings/useMyBookings'
 import { firstName, isInProgress, toView } from '../features/my-bookings/view'
 import { getJustBooked } from '../lib/navigationState'
@@ -61,10 +63,17 @@ function ClientBookings({ name }: { name: string }) {
     }
   }, [location.state, location.pathname, navigate])
 
-  const [now] = useState(() => new Date())
+  // "Ahora" se refresca cada minuto: así "Cancelar cita", los avisos de plazo y "en curso" no se
+  // quedan viejos en una pestaña abierta mucho rato.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
   const settings = useBusinessSettings()
   const upcoming = useMyBookings('upcoming')
   const past = useMyBookings('past')
+  const cancel = useCancelFlow()
   // El foco tras un "Reintentar" con éxito va al título de la página: es lo único que sigue
   // en pantalla pase lo que pase (la hoja de error, la vacía y el esqueleto no se parecen).
   const heading = useRef<HTMLHeadingElement>(null)
@@ -75,10 +84,16 @@ function ClientBookings({ name }: { name: string }) {
   const ready = !!settings.data && !!upcoming.data && !!past.data
   // Tras reservar, la lista en caché aún no trae la cita nueva mientras se vuelve a pedir:
   // se espera (esqueleto) en vez de pintar la lista vieja y que luego salte.
-  const waitingForNew =
+  const waitingNow =
     justBooked !== undefined &&
     upcoming.isFetching &&
-    !upcoming.data?.some((booking) => booking.id === justBooked)
+    !upcoming.data?.some((booking) => booking.id === justBooked) &&
+    !past.data?.some((booking) => booking.id === justBooked)
+  // Solo se espera una vez: si la cita recién apartada se cancela, nunca volverá a "próximas" y
+  // cada recarga posterior devolvería el esqueleto (y re-montaría el aviso de cancelación).
+  const [doneWaiting, setDoneWaiting] = useState(false)
+  if (!waitingNow && !doneWaiting) setDoneWaiting(true)
+  const waitingForNew = waitingNow && !doneWaiting
   const queries = [settings, upcoming, past]
   const zone = useZoneError(
     {
@@ -163,6 +178,11 @@ function ClientBookings({ name }: { name: string }) {
                   <h2 id="upcoming-heading" className={`${SHEET_HEADING} px-5 pt-5 sm:px-8 sm:pt-6`}>
                     Próximas
                   </h2>
+                  {cancel.notice && (
+                    <div className="px-5 pt-3 pb-2 sm:px-8">
+                      <CancelNoticeBanner notice={cancel.notice} />
+                    </div>
+                  )}
                   {upcomingViews.length > 0 ? (
                     <UpcomingList
                       bookings={upcomingViews}
@@ -170,6 +190,8 @@ function ClientBookings({ name }: { name: string }) {
                       inProgress={inProgress}
                       showDeviceClock={showClock}
                       justBooked={justBooked}
+                      cancel={cancel}
+                      now={now}
                     />
                   ) : (
                     <div className="px-5 pt-3 pb-5 sm:px-8 sm:pb-8">
