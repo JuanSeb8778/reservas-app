@@ -38,7 +38,7 @@ export function LoginPage() {
   // Único sitio que decide a dónde ir tras entrar: si hay sesión (recién iniciada o ya
   // existente), se vuelve a la página de origen.
   if (session.status === 'authenticated') {
-    return <Navigate to={getRedirectTarget(location.state)} replace />
+    return <Navigate to={getRedirectTarget(location.state, session.user.role)} replace />
   }
 
   if (session.status === 'loading' || showSkeleton) {
