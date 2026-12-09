@@ -9,6 +9,7 @@
 """
 
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
@@ -17,15 +18,17 @@ from sqlalchemy import (
     ForeignKey,
     Identity,
     Index,
+    Numeric,
     func,
     literal_column,
     text,
 )
 from sqlalchemy.dialects.postgresql import ExcludeConstraint
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.models.enums import BookingStatus
+from app.models.service import Service
 
 # Nombre de la restricción de exclusión; el servicio de reservas lo usa para distinguir "hueco
 # ocupado" de cualquier otro error de integridad.
@@ -37,6 +40,7 @@ class Booking(Base):
     __table_args__ = (
         # Estricto (>): un rango vacío no se solapa con nada y se colaría por la exclusión.
         CheckConstraint("ends_at > starts_at", name="ends_after_starts"),
+        CheckConstraint("price >= 0", name="price_non_negative"),
         # Dos citas confirmadas no pueden solaparse en el tiempo (&&), da igual el servicio ni
         # el cliente: el negocio atiende de una en una. Solo cuentan las confirmadas (where),
         # así una cita cancelada libera el hueco. tstzrange usa '[)' por defecto: 9:00–9:30 y
@@ -73,4 +77,10 @@ class Booking(Base):
         default=BookingStatus.CONFIRMED,
         server_default=BookingStatus.CONFIRMED.value,
     )
+    # Copia del precio del servicio al reservar (mismo tipo que Service.price): el precio que se
+    # muestra en una cita antigua debe ser el que se pagó, no el de hoy.
+    price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # lazy="raise": una carga perezosa accidental (N+1) falla en voz alta en vez de ser lenta en
+    # silencio. Al listar se carga explícitamente con joinedload.
+    service: Mapped[Service] = relationship(lazy="raise")

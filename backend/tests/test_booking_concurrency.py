@@ -58,6 +58,7 @@ def new_booking(user_id: int, service_id: int) -> Booking:
         service_id=service_id,
         starts_at=START,
         ends_at=START + timedelta(minutes=30),
+        price=Decimal("20000"),
     )
 
 

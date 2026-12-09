@@ -3,12 +3,16 @@
 from datetime import datetime
 
 import psycopg
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
-from app.models import Booking, Service, User
+from app.models import Booking, BookingScope, BookingStatus, Service, User
 from app.models.booking import NO_OVERLAP_CONSTRAINT
 from app.services.availability import SlotTakenError, find_slot
+
+# Tope de citas que devuelve "Mis citas": evita respuestas sin límite.
+MAX_RESULTS = 50
 
 
 def create_booking(
@@ -21,7 +25,12 @@ def create_booking(
     slot = find_slot(db, service, starts_at, now=now)
     # La hora de fin sale del hueco (inicio + duración del servicio), no de la petición.
     booking = Booking(
-        client_id=client.id, service_id=service.id, starts_at=slot.start, ends_at=slot.end
+        client_id=client.id,
+        service_id=service.id,
+        starts_at=slot.start,
+        ends_at=slot.end,
+        # Se copia el precio de hoy: si el servicio cambia de precio, esta cita conserva el suyo.
+        price=service.price,
     )
     return save_booking(db, booking)
 
@@ -46,3 +55,29 @@ def save_booking(db: Session, booking: Booking) -> Booking:
         raise
     db.refresh(booking)  # created_at lo pone la base de datos
     return booking
+
+
+def list_client_bookings(
+    db: Session, client: User, *, scope: BookingScope, now: datetime, limit: int = MAX_RESULTS
+) -> list[Booking]:
+    """Citas de `client`, siempre solo las suyas, en `scope` ("upcoming" o "past").
+
+    - upcoming: confirmadas que aún no han terminado (una en curso sigue siendo próxima),
+      de la más cercana a la más lejana.
+    - past: las que ya terminaron y todas las canceladas (aunque sean futuras: una cancelada
+      no es una cita por venir), de la más reciente a la más antigua.
+    """
+    query = (
+        select(Booking)
+        .options(joinedload(Booking.service))  # el nombre del servicio, sin una consulta por cita
+        .where(Booking.client_id == client.id)
+    )
+    if scope == BookingScope.UPCOMING:
+        query = query.where(
+            Booking.status == BookingStatus.CONFIRMED, Booking.ends_at > now
+        ).order_by(Booking.starts_at.asc(), Booking.id.asc())
+    else:
+        query = query.where(
+            (Booking.ends_at <= now) | (Booking.status == BookingStatus.CANCELLED)
+        ).order_by(Booking.starts_at.desc(), Booking.id.desc())
+    return list(db.scalars(query.limit(limit)))

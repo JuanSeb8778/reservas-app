@@ -12,6 +12,13 @@ class UserRole(StrEnum):
     ADMIN = "admin"
 
 
+class BookingScope(StrEnum):
+    """Qué citas pide "Mis citas": las que están por venir o el historial."""
+
+    UPCOMING = "upcoming"
+    PAST = "past"
+
+
 class BookingStatus(StrEnum):
     CONFIRMED = "confirmed"
     CANCELLED = "cancelled"
