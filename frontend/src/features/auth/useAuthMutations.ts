@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 
 import { clearAccessToken } from '../../lib/api'
@@ -15,13 +15,20 @@ export class AccountCreatedError extends Error {
   }
 }
 
+// Defensa en profundidad: antes de guardar al usuario nuevo se borra todo lo que quedara en la
+// caché de otro usuario (citas, etc.), por si el cierre de sesión anterior no llegó a limpiarla.
+function startSession(queryClient: QueryClient, user: User) {
+  queryClient.removeQueries({ queryKey: userDataKey })
+  queryClient.setQueryData<User | null>(sessionQueryKey, user)
+}
+
 // Al terminar, guarda el usuario en la caché de la sesión. La redirección la hace la página
 // al ver que ya hay sesión (un solo sitio decide a dónde ir).
 export function useLogin() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: LoginInput) => login(input),
-    onSuccess: (user) => queryClient.setQueryData<User | null>(sessionQueryKey, user),
+    onSuccess: (user) => startSession(queryClient, user),
   })
 }
 
@@ -40,7 +47,7 @@ export function useRegister() {
         throw new AccountCreatedError()
       }
     },
-    onSuccess: (user) => queryClient.setQueryData<User | null>(sessionQueryKey, user),
+    onSuccess: (user) => startSession(queryClient, user),
   })
 }
 

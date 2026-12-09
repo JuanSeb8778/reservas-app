@@ -31,6 +31,10 @@ export async function loadSession(): Promise<User | null> {
 // por 'me', p. ej. ['me', 'bookings']. Los datos públicos (servicios, estado de la API) no.
 export const userDataKey = ['me'] as const
 
+// Citas del usuario. Vive aquí (y no en my-bookings) para que reservar y "Mis citas" compartan
+// la clave sin importarse entre sí. Invalidar este prefijo refresca próximas e historial.
+export const myBookingsQueryKey = [...userDataKey, 'bookings'] as const
+
 // Borra de la caché los datos del usuario y marca la sesión como anónima. Se usa al cerrar
 // sesión y cuando la sesión caduca. Los datos públicos se conservan (no hace falta volver a
 // pedirlos).

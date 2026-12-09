@@ -4,16 +4,38 @@ Solo los clientes reservan (un administrador gestiona el negocio, no reserva). L
 siempre a nombre del usuario de la sesión: el cliente nunca envía su propio id.
 """
 
-from fastapi import APIRouter, HTTPException, status
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.deps import ClientUser, DbSession, Now
 from app.api.routes.services import NOT_FOUND
-from app.schemas.booking import BookingCreate, BookingRead
+from app.schemas.booking import BookingCreate, BookingRead, BookingScope, MyBookingRead
 from app.services.availability import DateOutOfRangeError, InvalidSlotError, SlotTakenError
-from app.services.bookings import create_booking
+from app.services.bookings import create_booking, list_client_bookings
 from app.services.catalog import get_service
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
+
+
+# Va antes de cualquier ruta futura con parámetro (/{booking_id}): FastAPI resuelve en orden y
+# "/me" se tomaría por un id.
+@router.get(
+    "/me",
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "No autenticado o token inválido"},
+        status.HTTP_403_FORBIDDEN: {"description": "Solo para clientes"},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"description": "Scope inválido"},
+    },
+)
+def list_mine(
+    db: DbSession,
+    now: Now,
+    client: ClientUser,
+    scope: Annotated[BookingScope, Query()] = BookingScope.UPCOMING,
+) -> list[MyBookingRead]:
+    bookings = list_client_bookings(db, client, scope=scope, now=now)
+    return [MyBookingRead.model_validate(booking) for booking in bookings]
 
 
 @router.post(

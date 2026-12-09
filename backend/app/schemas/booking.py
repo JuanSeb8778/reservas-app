@@ -1,11 +1,12 @@
 """Esquemas de las reservas."""
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Annotated
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
 
-from app.models.enums import BookingStatus
+from app.models.enums import BookingScope, BookingStatus
 
 
 # AwareDatetime rechaza fechas sin zona horaria (422): "10:00" sin zona es ambiguo. Se acepta
@@ -20,6 +21,15 @@ def _to_utc(value: datetime) -> datetime:
 
 
 UtcDatetime = Annotated[AwareDatetime, AfterValidator(_to_utc)]
+
+
+__all__ = [
+    "BookingCreate",
+    "BookingRead",
+    "BookingScope",
+    "BookingServiceRead",
+    "MyBookingRead",
+]
 
 
 class BookingCreate(BaseModel):
@@ -44,4 +54,28 @@ class BookingRead(BaseModel):
     starts_at: UtcDatetime
     ends_at: UtcDatetime
     status: BookingStatus
+    # Se envía como texto ("25000.00"), igual que el precio del servicio.
+    price: Decimal
     created_at: UtcDatetime
+
+
+class BookingServiceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
+class MyBookingRead(BaseModel):
+    """Una cita en "Mis citas". Sin client_id (siempre es la del usuario de la sesión) y con el
+    nombre del servicio para no obligar al frontend a pedir el catálogo."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    starts_at: UtcDatetime
+    ends_at: UtcDatetime
+    status: BookingStatus
+    price: Decimal
+    created_at: UtcDatetime
+    service: BookingServiceRead

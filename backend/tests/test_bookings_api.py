@@ -1,12 +1,11 @@
 """Tests de POST /api/bookings."""
 
 from datetime import UTC, datetime, time, timedelta
+from decimal import Decimal
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import get_now
-from app.main import app
 from app.models import Booking, BookingStatus, BusinessHours, BusinessSettings, Service, UserRole
 from app.services.bookings import save_booking
 from app.services.business_settings import SETTINGS_ID
@@ -19,15 +18,6 @@ NOW = datetime(2026, 11, 12, 15, 0, tzinfo=UTC)
 # Jueves siguiente: 09:00 en Bogotá = 14:00 UTC.
 NINE = datetime(2026, 11, 19, 14, 0, tzinfo=UTC)
 NINE_ISO = "2026-11-19T14:00:00Z"
-
-
-@pytest.fixture
-def set_now(client):
-    def _set_now(value: datetime) -> None:
-        app.dependency_overrides[get_now] = lambda: value
-
-    _set_now(NOW)
-    return _set_now
 
 
 @pytest.fixture
@@ -254,6 +244,7 @@ def test_un_error_de_integridad_que_no_es_solape_no_se_disfraza_de_409(db_sessio
         service_id=999_999,
         starts_at=NINE,
         ends_at=NINE + timedelta(minutes=30),
+        price=service.price,
     )
 
     with pytest.raises(IntegrityError, match="fk_bookings_service_id_services"):
@@ -321,3 +312,18 @@ def test_una_cita_larga_quita_todos_los_huecos_que_toca(client, business, user, 
 
     assert slots[0] == "2026-11-19T15:00:00Z"  # el primer hueco libre es a las 10:00
     assert NINE + timedelta(minutes=45) not in [datetime.fromisoformat(s) for s in slots]
+
+
+def test_la_cita_guarda_el_precio_del_servicio_al_reservar(
+    client, db_session, business, user, service
+):
+    service.price = Decimal("20000")
+    db_session.commit()
+
+    response = book(client, user, service.id, NINE_ISO)
+    service.price = Decimal("35000")  # el servicio sube de precio después
+    db_session.commit()
+
+    db_session.expire_all()  # que la comprobación lea la base de datos, no la memoria
+    assert response.json()["price"] == "20000.00"
+    assert db_session.query(Booking).one().price == Decimal("20000.00")

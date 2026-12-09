@@ -24,6 +24,7 @@ def add(db_session, client, service, starts_at, *, ends_at=None, status=BookingS
         service_id=service.id,
         starts_at=starts_at,
         ends_at=ends_at or starts_at + HALF_HOUR,
+        price=service.price,
         status=status,
     )
     db_session.add(booking)

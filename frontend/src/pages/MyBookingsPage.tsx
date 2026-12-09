@@ -1,51 +1,201 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
+
+import { Loadable } from '../components/Loadable'
+import { Notice } from '../components/Notice'
 import { Page } from '../components/Page'
+import { QueryError } from '../components/QueryError'
+import { buttonClasses } from '../components/buttonStyles'
+import { SHEET_HEADING } from '../components/sheetStyles'
 import { useSession } from '../features/auth/useSession'
+import { daysBetween, todayInTimezone } from '../features/booking/format'
+import { PICKER_PATH } from '../features/booking/params'
+import { deviceClockDiffers } from '../features/business/format'
+import { useBusinessSettings } from '../features/business/useBusiness'
+import { EmptyAgenda } from '../features/my-bookings/EmptyAgenda'
+import { HistoryLedger } from '../features/my-bookings/HistoryLedger'
+import { Lead, TimezoneNote } from '../features/my-bookings/Lead'
+import { HistorySkeleton, LeadSkeleton, UpcomingSkeleton } from '../features/my-bookings/Skeletons'
+import { UpcomingList } from '../features/my-bookings/UpcomingList'
+import { useMyBookings } from '../features/my-bookings/useMyBookings'
+import { firstName, isInProgress, toView } from '../features/my-bookings/view'
+import { getJustBooked } from '../lib/navigationState'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
+import { useZoneError } from '../lib/useZoneError'
 
-// Horas de ejemplo para dibujar la hoja vacía de la agenda (decorativas).
-const EMPTY_ROWS = ['09:00', '09:30', '10:00', '10:30']
+const SHEET = 'self-start overflow-hidden rounded-panel border border-line bg-surface'
 
-// Página protegida. Por ahora solo avisa de que la lista está en camino (ver docs/PLAN.md).
 export function MyBookingsPage() {
   useDocumentTitle('Mis citas')
   const { user } = useSession()
-  const firstName = user?.full_name.split(/\s+/)[0]
+
+  // Un administrador no tiene citas propias: ni se piden (la API respondería 403).
+  if (user?.role === 'admin') {
+    return (
+      <Page className="max-w-3xl">
+        <h1 tabIndex={-1} className="text-[1.875rem] leading-[1.1] font-bold sm:text-4xl">
+          Mis citas
+        </h1>
+        <Notice className="mt-6">
+          Las cuentas de administrador no tienen citas propias.{' '}
+          <Link to="/admin" className="font-semibold text-tinta underline underline-offset-4">
+            Ir al panel de administración
+          </Link>
+        </Notice>
+      </Page>
+    )
+  }
+  return <ClientBookings name={firstName(user?.full_name ?? '')} />
+}
+
+function ClientBookings({ name }: { name: string }) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  // "Recién apartada" viene en el estado del historial, que sobrevive a recargas y a atrás/
+  // adelante. Se recuerda el id para esta visita y se borra del historial: al volver más tarde
+  // ya no aparece.
+  const [justBooked] = useState(() => getJustBooked(location.state))
+  useEffect(() => {
+    if (getJustBooked(location.state) !== undefined) {
+      void navigate(location.pathname, { replace: true, state: null })
+    }
+  }, [location.state, location.pathname, navigate])
+
+  const [now] = useState(() => new Date())
+  const settings = useBusinessSettings()
+  const upcoming = useMyBookings('upcoming')
+  const past = useMyBookings('past')
+  // El foco tras un "Reintentar" con éxito va al título de la página: es lo único que sigue
+  // en pantalla pase lo que pase (la hoja de error, la vacía y el esqueleto no se parecen).
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  // Una sola zona de error para las tres peticiones: nunca se muestran horas sin la zona del
+  // negocio, y con una lista a medias la página mentiría ("no tienes citas").
+  const settingsFailed = settings.isError && !settings.data
+  const ready = !!settings.data && !!upcoming.data && !!past.data
+  // Tras reservar, la lista en caché aún no trae la cita nueva mientras se vuelve a pedir:
+  // se espera (esqueleto) en vez de pintar la lista vieja y que luego salte.
+  const waitingForNew =
+    justBooked !== undefined &&
+    upcoming.isFetching &&
+    !upcoming.data?.some((booking) => booking.id === justBooked)
+  const queries = [settings, upcoming, past]
+  const zone = useZoneError(
+    {
+      data: ready ? true : undefined,
+      error: queries.find((query) => query.error && !query.data)?.error ?? null,
+      isFetching: queries.some((query) => query.isFetching),
+    },
+    heading,
+    () =>
+      Promise.all(queries.filter((query) => query.isError).map((query) => query.refetch())).then(
+        (results) => ({ isSuccess: results.every((result) => result.isSuccess) }),
+      ),
+  )
+
+  const timezone = settings.data?.timezone
+  const currency = settings.data?.currency
+  const upcomingViews = timezone && upcoming.data ? upcoming.data.map((b) => toView(b, timezone, currency)) : []
+  const pastViews = timezone && past.data ? past.data.map((b) => toView(b, timezone, currency)) : []
+  const next = upcomingViews[0]
+  const lastDone = pastViews.find((view) => !view.cancelled)
+  const inProgress = !!next && isInProgress(next, now)
+  const daysToNext = next && timezone ? daysBetween(todayInTimezone(timezone, now), next.day) : 0
+  const showClock = timezone ? deviceClockDiffers(timezone, next ? new Date(next.startsAt) : now) : false
+  const hasAny = upcomingViews.length + pastViews.length > 0
 
   return (
-    <Page className="max-w-3xl">
-      <h1 tabIndex={-1} className="text-4xl font-bold">
+    <Page className="max-w-6xl">
+      <h1 ref={heading} tabIndex={-1} className="text-[1.875rem] leading-[1.1] font-bold sm:text-4xl">
         Mis citas
       </h1>
-      {/* overflow-wrap:anywhere: un nombre larguísimo sin espacios no desborda la pantalla. */}
-      <p className="mt-2 text-muted [overflow-wrap:anywhere]">
-        {firstName ? `Hola, ${firstName}. ` : ''}Pronto verás aquí tus citas.
-      </p>
 
-      <section
-        aria-labelledby="empty-bookings"
-        className="mt-8 overflow-hidden rounded-panel border border-line bg-surface"
-      >
-        <div className="px-5 pt-6 sm:px-8 sm:pt-8">
-          <h2 id="empty-bookings" className="text-2xl font-bold">
-            Tu lista de citas llega <span className="marker">pronto</span>
+      {zone.error ? (
+        <section aria-labelledby="upcoming-heading" className={`${SHEET} mt-8 max-w-3xl`}>
+          <h2 id="upcoming-heading" className={`${SHEET_HEADING} px-5 pt-5 sm:px-8 sm:pt-6`}>
+            Próximas
           </h2>
-          <p className="mt-2 max-w-prose text-muted">
-            Las citas que reserves ya quedan guardadas; en cuanto esta lista esté lista, las verás aquí.
-          </p>
-        </div>
-        {/* Hoja de agenda en blanco: refuerza que el espacio está listo para tus citas. */}
-        <ol aria-hidden="true" className="mt-6">
-          {EMPTY_ROWS.map((time) => (
-            <li
-              key={time}
-              className="grid h-12 grid-cols-[4.5rem_minmax(0,1fr)] items-center border-t border-line px-5 sm:px-8"
-            >
-              <span className="text-sm text-muted tabular-nums">{time}</span>
-              <span className="border-t border-dashed border-line" />
-            </li>
-          ))}
-        </ol>
-      </section>
+          <div className="px-5 py-5 sm:px-8">
+            <QueryError
+              title={settingsFailed ? 'No pudimos cargar los datos del negocio.' : 'No pudimos cargar tus citas.'}
+              message={zone.error.message}
+              retrying={zone.retrying}
+              onRetry={zone.retry}
+            />
+          </div>
+        </section>
+      ) : (
+        <Loadable
+          pending={!ready || waitingForNew}
+          label="Cargando tus citas…"
+          skeleton={
+            <>
+              <LeadSkeleton />
+              <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
+                <section className={SHEET}>
+                  <UpcomingSkeleton />
+                </section>
+                <section className={SHEET}>
+                  <HistorySkeleton />
+                </section>
+              </div>
+            </>
+          }
+        >
+          {hasAny && (
+            <>
+              <Lead name={name} next={next} daysToNext={daysToNext} inProgress={inProgress} last={lastDone} />
+              {showClock && timezone && <TimezoneNote timezone={timezone} />}
+            </>
+          )}
+          <div className="mt-8">
+            {!hasAny ? (
+              <EmptyAgenda />
+            ) : (
+              <div
+                className={
+                  pastViews.length > 0
+                    ? 'grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12'
+                    : 'max-w-3xl'
+                }
+              >
+                <section aria-labelledby="upcoming-heading" className={SHEET}>
+                  <h2 id="upcoming-heading" className={`${SHEET_HEADING} px-5 pt-5 sm:px-8 sm:pt-6`}>
+                    Próximas
+                  </h2>
+                  {upcomingViews.length > 0 ? (
+                    <UpcomingList
+                      bookings={upcomingViews}
+                      daysToNext={daysToNext}
+                      inProgress={inProgress}
+                      showDeviceClock={showClock}
+                      justBooked={justBooked}
+                    />
+                  ) : (
+                    <div className="px-5 pt-3 pb-5 sm:px-8 sm:pb-8">
+                      {/* Con solo canceladas, el lead ya dice "No tienes citas por venir.": aquí no se repite. */}
+                      <p className="text-lg font-semibold">
+                        {lastDone ? 'No tienes citas por venir.' : 'Cuando reserves, tu cita aparecerá aquí.'}
+                      </p>
+                      <Link to={PICKER_PATH} className={buttonClasses('primary', 'mt-4 w-full sm:w-auto')}>
+                        Reservar una cita
+                      </Link>
+                    </div>
+                  )}
+                </section>
+                {pastViews.length > 0 && (
+                  <section aria-labelledby="history-heading" className={SHEET}>
+                    <h2 id="history-heading" className={`${SHEET_HEADING} px-5 pt-5`}>
+                      Historial
+                    </h2>
+                    <HistoryLedger bookings={pastViews} justBooked={justBooked} />
+                  </section>
+                )}
+              </div>
+            )}
+          </div>
+        </Loadable>
+      )}
     </Page>
   )
 }

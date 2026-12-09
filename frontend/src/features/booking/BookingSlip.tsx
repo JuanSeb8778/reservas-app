@@ -91,7 +91,7 @@ export function BookingSlip({
   )
 }
 
-function SlipRow({ label, empty, children }: { label: string; empty: boolean; children: ReactNode }) {
+export function SlipRow({ label, empty, children }: { label: string; empty: boolean; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-baseline gap-x-3 border-t border-line py-3.5 first:border-t-0">
       <dt className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">{label}</dt>

@@ -4,8 +4,6 @@ from datetime import UTC, datetime, time
 
 import pytest
 
-from app.api.deps import get_now
-from app.main import app
 from app.models import BookingStatus, BusinessHours, BusinessSettings
 from app.services.business_settings import SETTINGS_ID
 
@@ -15,17 +13,6 @@ THURSDAY = 3
 NOW = datetime(2026, 11, 12, 15, 0, tzinfo=UTC)
 TODAY = "2026-11-12"
 NEXT_THURSDAY = "2026-11-19"
-
-
-@pytest.fixture
-def set_now(client):
-    """Fija la hora actual de la API. Por defecto NOW; se puede cambiar dentro del test."""
-
-    def _set_now(value: datetime) -> None:
-        app.dependency_overrides[get_now] = lambda: value
-
-    _set_now(NOW)
-    return _set_now  # `client` limpia los overrides al terminar
 
 
 @pytest.fixture

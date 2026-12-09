@@ -18,7 +18,7 @@ import os
 os.environ.setdefault("JWT_SECRET", "clave-solo-para-tests-no-usar-en-produccion")
 
 from collections.abc import Callable, Generator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -29,11 +29,15 @@ from sqlalchemy import URL, Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session
 
 from alembic import command
+from app.api.deps import get_now
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import get_db
 from app.main import app
 from app.models import Booking, BookingStatus, Service, User, UserRole
+
+# "Ahora" por defecto de los tests de la API: jueves 12 de noviembre de 2026, 10:00 en Bogotá.
+DEFAULT_NOW = datetime(2026, 11, 12, 15, 0, tzinfo=UTC)
 
 # Contraseña de los usuarios que crea la fixture `create_user`.
 DEFAULT_PASSWORD = "contrasena-segura"
@@ -136,6 +140,17 @@ def client(db_session: Session) -> Generator[TestClient]:
 
 
 @pytest.fixture
+def set_now(client: TestClient) -> Callable[[datetime], None]:
+    """Fija la hora actual de la API. Por defecto DEFAULT_NOW; se puede cambiar dentro del test."""
+
+    def _set_now(value: datetime) -> None:
+        app.dependency_overrides[get_now] = lambda: value
+
+    _set_now(DEFAULT_NOW)
+    return _set_now  # `client` limpia los overrides al terminar
+
+
+@pytest.fixture
 def create_user(db_session: Session) -> Callable[..., User]:
     """Fábrica de usuarios ya guardados (con la contraseña hasheada de verdad).
 
@@ -187,7 +202,7 @@ def make_booking(db_session: Session) -> Callable[..., Booking]:
     """Fábrica de citas ya guardadas, para preparar lo que "ya estaba reservado".
 
     Uso: `make_booking(client, service, starts_at)`. Si no se da `ends_at`, dura lo que el
-    servicio. `status=BookingStatus.CANCELLED` crea una cita cancelada.
+    servicio y cuesta lo que el servicio. `status=BookingStatus.CANCELLED` crea una cancelada.
     """
 
     def _make_booking(
@@ -197,6 +212,7 @@ def make_booking(db_session: Session) -> Callable[..., Booking]:
         *,
         ends_at: datetime | None = None,
         status: BookingStatus = BookingStatus.CONFIRMED,
+        price: Decimal | None = None,
     ) -> Booking:
         booking = Booking(
             client_id=client.id,
@@ -204,9 +220,13 @@ def make_booking(db_session: Session) -> Callable[..., Booking]:
             starts_at=starts_at,
             ends_at=ends_at or starts_at + timedelta(minutes=service.duration_minutes),
             status=status,
+            price=service.price if price is None else price,
         )
         db_session.add(booking)
         db_session.commit()  # commit por la misma razón que en `make_service`
+        # expire_on_commit=False deja en memoria lo que se pasó (p. ej. Decimal("18000")); se
+        # relee para que el objeto devuelto tenga lo que de verdad guardó la base de datos.
+        db_session.refresh(booking)
         return booking
 
     return _make_booking

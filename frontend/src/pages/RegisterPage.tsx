@@ -50,7 +50,7 @@ export function RegisterPage() {
   const passwordReady = password.length >= PASSWORD_MIN
 
   if (session.status === 'authenticated') {
-    return <Navigate to={getRedirectTarget(location.state)} replace />
+    return <Navigate to={getRedirectTarget(location.state, session.user.role)} replace />
   }
 
   if (session.status === 'loading' || showSkeleton) {

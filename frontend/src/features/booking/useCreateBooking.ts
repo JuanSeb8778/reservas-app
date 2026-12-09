@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { userDataKey } from '../auth/session'
+import { myBookingsQueryKey } from '../auth/session'
 import { createBooking } from './bookingApi'
 import { availabilityQueryKey } from './useAvailability'
 
@@ -17,9 +17,11 @@ export function useCreateBooking() {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: availabilityQueryKey })
     },
-    // Para la futura lista "Mis citas" (las claves de datos del usuario empiezan por 'me').
+    // "Mis citas": el prefijo cubre las dos listas (próximas e historial). refetchType 'all':
+    // durante la reserva esa página no está montada (consultas inactivas) y por defecto solo se
+    // refrescan las activas; sin esto "Ver mis citas" pintaría primero la lista vieja.
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: [...userDataKey, 'bookings'] })
+      void queryClient.invalidateQueries({ queryKey: myBookingsQueryKey, refetchType: 'all' })
     },
   })
 }
