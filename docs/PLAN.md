@@ -64,6 +64,9 @@ Limitaciones conocidas y pendientes (decididas al implementar la autenticación)
 - Sin límite de citas por cliente: con un script, una sola cuenta podría ocupar todos los huecos
   de los próximos 60 días. Decidido: tope de 3 citas futuras confirmadas por cliente (409 al
   pasarlo), que se hará junto con cancelar citas (Fase 2) para que el cliente pueda liberar cupo.
+- `GET /api/bookings/me` devuelve como mucho 50 citas por sección (próximas / historial), sin
+  paginación; la página avisa cuando llega al tope. Si el historial crece: paginación por cursor
+  (`before=<starts_at,id>`).
 - **Despliegue:** con frontend y API en dominios distintos (Vercel + Render), `SameSite=Lax`
   impide enviar la cookie. Habrá que servir la API bajo el mismo dominio (rewrite de `/api` en
   Vercel) o usar `SameSite=None; Secure` con protección CSRF.
@@ -109,7 +112,11 @@ Limitaciones conocidas y pendientes (decididas al implementar la autenticación)
       al login), `/reservar/confirmar` y `/reservar/listo`. Semana de días y horas con radios
       nativos, horas en la zona del negocio. Sin sesión, el login devuelve a la confirmación;
       los admin no reservan. Un 409 deja la hora tachada y el foco en "Elegir otra hora"
-- [ ] Página "Mis citas" para el cliente
+- [x] Página "Mis citas" para el cliente. `GET /api/bookings/me?scope=upcoming|past` (solo
+      clientes; cada cita trae el nombre del servicio, que no se pierde si se archiva). Próximas =
+      confirmadas que no han terminado (una en curso sigue ahí); las canceladas van al historial.
+      La cita guarda una copia del precio al reservar (`bookings.price`), así una cita antigua
+      muestra lo que costó. Página: la próxima cita como ficha, historial agrupado por mes
 
 ### Fase 2 – Funcionalidad completa
 - [ ] Panel de administración con vista de calendario (día/semana)
