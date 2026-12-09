@@ -213,6 +213,7 @@ def make_booking(db_session: Session) -> Callable[..., Booking]:
         ends_at: datetime | None = None,
         status: BookingStatus = BookingStatus.CONFIRMED,
         price: Decimal | None = None,
+        cancelled_at: datetime | None = None,
     ) -> Booking:
         booking = Booking(
             client_id=client.id,
@@ -221,6 +222,10 @@ def make_booking(db_session: Session) -> Callable[..., Booking]:
             ends_at=ends_at or starts_at + timedelta(minutes=service.duration_minutes),
             status=status,
             price=service.price if price is None else price,
+            # El CHECK exige fecha de cancelación si y solo si está cancelada.
+            cancelled_at=(
+                (cancelled_at or DEFAULT_NOW) if status == BookingStatus.CANCELLED else None
+            ),
         )
         db_session.add(booking)
         db_session.commit()  # commit por la misma razón que en `make_service`
