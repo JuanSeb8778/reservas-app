@@ -13,6 +13,13 @@ export function getNotice(state: unknown) {
   return readString(state, 'notice')
 }
 
+// Id de la cita recién reservada (la pantalla "Cita apartada" lo pasa a "Mis citas").
+export function getJustBooked(state: unknown): number | undefined {
+  if (typeof state !== 'object' || state === null) return undefined
+  const value = (state as Record<string, unknown>).justBooked
+  return typeof value === 'number' && Number.isInteger(value) ? value : undefined
+}
+
 // Correo para rellenar el formulario de login (p. ej. al venir del registro).
 export function getEmail(state: unknown) {
   return readString(state, 'email')

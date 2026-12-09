@@ -1,6 +1,6 @@
 // Llamadas a la disponibilidad (pública) y a la creación de citas (solo clientes).
 import { apiFetch } from '../../lib/api'
-import type { Availability, Booking, BookingInput } from './types'
+import type { Availability, Booking, BookingInput, BookingScope, MyBooking } from './types'
 
 export function fetchAvailability(serviceId: number, date: string, signal?: AbortSignal) {
   const params = new URLSearchParams({ service_id: String(serviceId), date })
@@ -9,4 +9,9 @@ export function fetchAvailability(serviceId: number, date: string, signal?: Abor
 
 export function createBooking(input: BookingInput) {
   return apiFetch<Booking>('/bookings', { method: 'POST', body: JSON.stringify(input) })
+}
+
+// Las citas del usuario de la sesión: próximas o historial (la API devuelve como mucho 50).
+export function fetchMyBookings(scope: BookingScope, signal?: AbortSignal) {
+  return apiFetch<MyBooking[]>(`/bookings/me?scope=${scope}`, { signal })
 }

@@ -68,7 +68,7 @@ export function BookingDonePage() {
       </div>
 
       <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-        <Link to="/mis-citas" className={buttonClasses('primary')}>
+        <Link to="/mis-citas" state={{ justBooked: done.booking.id }} className={buttonClasses('primary')}>
           Ver mis citas
         </Link>
         <Link to={PICKER_PATH} className={buttonClasses('secondary')}>

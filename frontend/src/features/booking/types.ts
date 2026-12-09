@@ -24,7 +24,22 @@ export type Booking = {
   starts_at: string // UTC
   ends_at: string // UTC
   status: BookingStatus
+  price: string // texto ("25000.00"), igual que Service.price
   created_at: string // UTC
+}
+
+// BookingScope (backend/app/schemas/booking.py)
+export type BookingScope = 'upcoming' | 'past'
+
+// MyBookingRead: una cita de "Mis citas", con el nombre del servicio. Sin client_id.
+export type MyBooking = {
+  id: number
+  starts_at: string // UTC
+  ends_at: string // UTC
+  status: BookingStatus
+  price: string // el precio que se pagó (copia del servicio al reservar), no el de hoy
+  created_at: string // UTC
+  service: { id: number; name: string } // BookingServiceRead
 }
 
 // BookingCreate: la hora de fin la calcula el servidor.

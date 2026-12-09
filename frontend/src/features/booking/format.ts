@@ -119,6 +119,31 @@ export function formatDayLong(day: string): string {
   return `${parts.weekday} ${parts.day} de ${parts.month}`
 }
 
+// "15 de diciembre" (sin día de la semana)
+export function formatDayMonth(day: string): string {
+  const parts = dayParts(day, 'long', 'short')
+  return `${parts.day} de ${parts.month}`
+}
+
+// "Noviembre de 2026" (encabezado de mes del historial)
+export function formatMonthYear(day: string): string {
+  const text = getFormatter(LOCALE, { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(
+    new Date(toUtcMs(day)),
+  )
+  return capitalize(text)
+}
+
+// Pieza de calendario: día de la semana corto, número y mes corto ("jue", "17", "dic").
+export function dayStub(day: string) {
+  const parts = dayParts(day, 'short', 'short')
+  return { weekday: parts.weekday, day: parts.day, month: parts.month }
+}
+
+// Días enteros de `from` a `to` (negativo si `to` es anterior). Son días del negocio, no instantes.
+export function daysBetween(from: string, to: string): number {
+  return Math.round((toUtcMs(to) - toUtcMs(from)) / 86_400_000)
+}
+
 // "martes 15" (para "No quedan horas libres el martes 15.")
 export function formatDayShort(day: string): string {
   const parts = dayParts(day, 'long', 'long')
