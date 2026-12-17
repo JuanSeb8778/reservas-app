@@ -1,8 +1,9 @@
 """Códigos de error estables para que el frontend distinga casos que comparten estado HTTP.
 
-Un 409 puede ser "hueco ocupado", "tope de citas" o "ya no se puede cancelar", y cada uno pide
-una reacción distinta en la interfaz. Se podría comparar el texto, pero el texto es para
-personas y puede cambiar; el código es el contrato. `detail` sigue siendo un texto.
+Un 409 puede ser "hueco ocupado", "tope de citas", "ya no se puede cancelar" o "ya no se puede
+reprogramar", y cada uno pide una reacción distinta en la interfaz. Se podría comparar el texto,
+pero el texto es para personas y puede cambiar; el código es el contrato. `detail` sigue siendo
+un texto.
 """
 
 from enum import StrEnum
@@ -15,6 +16,7 @@ class ErrorCode(StrEnum):
     SLOT_TAKEN = "slot_taken"
     BOOKING_LIMIT_REACHED = "booking_limit_reached"
     CANCELLATION_CLOSED = "cancellation_closed"
+    RESCHEDULE_CLOSED = "reschedule_closed"
 
 
 class CodedHTTPException(HTTPException):

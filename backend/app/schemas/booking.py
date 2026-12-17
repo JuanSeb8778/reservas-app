@@ -26,6 +26,7 @@ UtcDatetime = Annotated[AwareDatetime, AfterValidator(_to_utc)]
 __all__ = [
     "BookingCreate",
     "BookingRead",
+    "BookingReschedule",
     "BookingScope",
     "BookingServiceRead",
     "MyBookingRead",
@@ -42,6 +43,15 @@ class BookingCreate(BaseModel):
 
     # Mismo tope que el id de servicio en las rutas: una columna INTEGER no admite más.
     service_id: Annotated[int, Field(ge=1, le=2_147_483_647)]
+    starts_at: UtcDatetime
+
+
+class BookingReschedule(BaseModel):
+    """Lo que envía el cliente al reprogramar: la nueva hora de inicio. La de fin la calcula el
+    servidor con la duración que ya tenía la cita."""
+
+    model_config = ConfigDict(extra="forbid")
+
     starts_at: UtcDatetime
 
 

@@ -21,8 +21,9 @@ MAX_RESULTS = 50
 
 # Citas "por venir" (confirmadas y sin terminar) que puede tener a la vez cada cliente.
 MAX_UPCOMING_PER_CLIENT = 3
-# Hasta cuánto antes del inicio puede cancelar el cliente. Exactamente 2 h todavía se permite.
-CANCELLATION_CUTOFF = timedelta(hours=2)
+# Hasta cuánto antes del inicio puede cancelar o reprogramar el cliente. Exactamente 2 h todavía se
+# permite.
+CHANGE_CUTOFF = timedelta(hours=2)
 
 
 class BookingLimitError(Exception):
@@ -31,6 +32,10 @@ class BookingLimitError(Exception):
 
 class CancellationClosedError(Exception):
     """Ya no se puede cancelar la cita (muy cerca del inicio, o ya empezó o terminó)."""
+
+
+class RescheduleClosedError(Exception):
+    """No se puede reprogramar la cita (cancelada, ya empezó o muy cerca del inicio)."""
 
 
 def _upcoming_filter(now: datetime) -> ColumnElement[bool]:
@@ -169,7 +174,7 @@ def cancel_booking(
     *,
     now: datetime,
     owner_id: int,
-    cutoff: timedelta = CANCELLATION_CUTOFF,
+    cutoff: timedelta = CHANGE_CUTOFF,
 ) -> Booking | None:
     """Cancela la cita `booking_id` de `owner_id`; None si no existe o es de otra persona.
 
@@ -185,16 +190,7 @@ def _cancel(
 ) -> Booking | None:
     """Lógica común. `owner_id=None` (sin filtro de dueño) es solo para un futuro uso del
     administrador: hoy nada lo llama y la función pública exige siempre un dueño."""
-    query = (
-        select(Booking)
-        .options(joinedload(Booking.service, innerjoin=True))
-        .where(Booking.id == booking_id)
-        # Bloquea la cita (no el servicio del join): dos cancelaciones a la vez se turnan.
-        .with_for_update(of=Booking)
-    )
-    if owner_id is not None:
-        query = query.where(Booking.client_id == owner_id)
-    booking = db.scalars(query).unique().one_or_none()
+    booking = _get_locked_booking(db, booking_id, owner_id=owner_id)
     if booking is None:
         return None
     if booking.status == BookingStatus.CANCELLED:
@@ -217,4 +213,83 @@ def _cancel(
     # Solo se releen las columnas que cambiaron: un refresh completo dejaría sin cargar `service`
     # (lazy="raise") y el esquema de respuesta fallaría al leerlo.
     db.refresh(booking, ["status", "cancelled_at"])
+    return booking
+
+
+def _get_locked_booking(db: Session, booking_id: int, *, owner_id: int | None) -> Booking | None:
+    """Lee la cita (con su servicio) bloqueando solo su fila hasta el commit o rollback.
+
+    Cancelar y reprogramar la usan: dos operaciones sobre la misma cita se turnan y la segunda
+    ve lo que dejó la primera. Debe ser la primera lectura de la cita en la sesión: si ya
+    estuviera cargada, la consulta no actualizaría sus datos y se decidiría con valores viejos.
+    """
+    query = (
+        select(Booking)
+        .options(joinedload(Booking.service, innerjoin=True))
+        .where(Booking.id == booking_id)
+        # Bloquea la cita (no el servicio del join).
+        .with_for_update(of=Booking)
+    )
+    if owner_id is not None:
+        query = query.where(Booking.client_id == owner_id)
+    return db.scalars(query).unique().one_or_none()
+
+
+def reschedule_booking(
+    db: Session,
+    booking_id: int,
+    starts_at: datetime,
+    *,
+    now: datetime,
+    owner_id: int,
+    cutoff: timedelta = CHANGE_CUTOFF,
+) -> Booking | None:
+    """Mueve la cita `booking_id` de `owner_id` a `starts_at` (UTC); None si no existe o es ajena.
+
+    Es la misma fila: conserva id, precio, fecha de creación y servicio, y dura lo que duraba
+    al reservar (no lo que dura hoy el servicio). Orden de las comprobaciones:
+    cancelada → RescheduleClosedError; misma hora que ya tiene → se devuelve tal cual (antes
+    del plazo y del hueco, para que repetir una petición cuya respuesta se perdió nunca falle);
+    ya empezó o faltan menos de `cutoff` para la hora ACTUAL → RescheduleClosedError; y luego
+    DateOutOfRangeError / InvalidSlotError / SlotTakenError como al reservar (ver `find_slot`).
+
+    No bloquea al usuario ni comprueba el tope de citas: mover una cita no cambia cuántas por
+    venir tiene el cliente.
+    """
+    booking = _get_locked_booking(db, booking_id, owner_id=owner_id)
+    if booking is None:
+        return None
+    if booking.status == BookingStatus.CANCELLED:
+        db.rollback()
+        raise RescheduleClosedError("Esta cita está cancelada; no se puede reprogramar.")
+    if booking.starts_at == starts_at:
+        # commit y no rollback, por la misma razón que en `_cancel`: conserva `service` cargado.
+        db.commit()
+        return booking
+    if booking.starts_at <= now:
+        db.rollback()
+        raise RescheduleClosedError("Esta cita ya empezó o terminó; no se puede reprogramar.")
+    if booking.starts_at - now < cutoff:
+        db.rollback()
+        raise RescheduleClosedError(
+            "Ya no puedes reprogramar esta cita: faltan menos de 2 horas para que empiece."
+        )
+    try:
+        # Se busca antes de asignar: así, si falla, la cita sigue intacta. La cita no choca
+        # consigo misma (ignore_booking_id): moverla 15 min es válido.
+        slot = find_slot(
+            db,
+            booking.ends_at - booking.starts_at,
+            starts_at,
+            now=now,
+            ignore_booking_id=booking.id,
+        )
+    except (DateOutOfRangeError, InvalidSlotError, SlotTakenError):
+        db.rollback()
+        raise
+    booking.starts_at = slot.start
+    booking.ends_at = slot.end
+    # Sin refresh: ya tiene los valores nuevos, y uno completo dejaría `service` sin cargar
+    # (lazy="raise"). Si otra reserva ganó el hueco justo ahora, lanza SlotTakenError.
+    _commit_or_slot_taken(db)
     return booking
