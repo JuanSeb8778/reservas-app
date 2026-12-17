@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 import psycopg
 from sqlalchemy import ColumnElement, func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import Booking, BookingScope, BookingStatus, Service, User
@@ -98,25 +98,36 @@ def create_booking(
 
 
 def save_booking(db: Session, booking: Booking) -> Booking:
-    # La comprobación de find_slot no basta: dos peticiones a la vez pueden ver el hueco libre.
-    # La restricción de exclusión de la base de datos decide (la segunda espera a que la
-    # primera termine y entonces falla) y aquí se traduce su error a SlotTakenError.
     db.add(booking)
+    _commit_or_slot_taken(db)
+    db.refresh(booking)  # created_at lo pone la base de datos
+    return booking
+
+
+def _commit_or_slot_taken(db: Session) -> None:
+    """Confirma la transacción; si el hueco lo ganó otra, hace rollback y lanza SlotTakenError.
+
+    La comprobación de find_slot no basta: dos peticiones a la vez pueden ver el hueco libre.
+    La restricción de exclusión de la base de datos decide, y aquí se traduce su fallo. Hay dos
+    formas de perder la carrera:
+    - La segunda espera a que la primera termine y entonces falla (ExclusionViolation).
+    - Postgres inserta la fila y comprueba la exclusión después, así que dos transacciones que
+      toman los mismos huecos en orden contrario pueden esperarse una a otra: Postgres aborta
+      una (DeadlockDetected). No se reintenta: la otra transacción casi seguro tomó el hueco.
+    """
     try:
         db.commit()
-    except IntegrityError as exc:
+    except (IntegrityError, OperationalError) as exc:
         db.rollback()
-        # Solo ese error es un "hueco ocupado"; una FK o un CHECK roto es un fallo nuestro y
-        # debe seguir siendo un 500, no disfrazarse de 409.
+        # Solo estos dos errores son un "hueco ocupado"; una FK o un CHECK roto, o una conexión
+        # caída, es un fallo nuestro y debe seguir siendo un 500, no disfrazarse de 409.
         orig = exc.orig
         if (
             isinstance(orig, psycopg.errors.ExclusionViolation)
             and orig.diag.constraint_name == NO_OVERLAP_CONSTRAINT
-        ):
+        ) or isinstance(orig, psycopg.errors.DeadlockDetected):
             raise SlotTakenError("Esa hora ya está reservada. Elige otra.") from exc
         raise
-    db.refresh(booking)  # created_at lo pone la base de datos
-    return booking
 
 
 def list_client_bookings(
