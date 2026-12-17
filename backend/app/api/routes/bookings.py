@@ -4,20 +4,29 @@ Solo los clientes reservan (un administrador gestiona el negocio, no reserva). L
 siempre a nombre del usuario de la sesión: el cliente nunca envía su propio id.
 """
 
+import datetime as dt
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
 
 from app.api.deps import ClientUser, DbSession, Now
 from app.api.errors import CodedError, CodedHTTPException, ErrorCode
+from app.api.routes.availability import to_availability_read
 from app.api.routes.services import NOT_FOUND
+from app.schemas.availability import AvailabilityRead
 from app.schemas.booking import BookingCreate, BookingRead, BookingScope, MyBookingRead
-from app.services.availability import DateOutOfRangeError, InvalidSlotError, SlotTakenError
+from app.services.availability import (
+    DateOutOfRangeError,
+    InvalidSlotError,
+    SlotTakenError,
+    get_day_availability,
+)
 from app.services.bookings import (
     BookingLimitError,
     CancellationClosedError,
     cancel_booking,
     create_booking,
+    get_client_booking,
     list_client_bookings,
 )
 from app.services.catalog import get_service
@@ -112,3 +121,43 @@ def cancel(
     if booking is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, BOOKING_NOT_FOUND)
     return MyBookingRead.model_validate(booking)
+
+
+@router.get(
+    "/{booking_id}/availability",
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "No autenticado o token inválido"},
+        status.HTTP_403_FORBIDDEN: {"description": "Solo para clientes"},
+        status.HTTP_404_NOT_FOUND: {"description": BOOKING_NOT_FOUND + " o no es del usuario"},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "Id o fecha inválidos, o fecha pasada o demasiado lejana"
+        },
+    },
+)
+def read_availability(
+    booking_id: Annotated[int, Path(ge=1, le=2_147_483_647)],
+    db: DbSession,
+    now: Now,
+    client: ClientUser,
+    # El parámetro se llama `date` en la URL; en Python, `day`, para no tapar el tipo `date`.
+    day: Annotated[dt.date, Query(alias="date", description="Día local del negocio (AAAA-MM-DD)")],
+) -> AvailabilityRead:
+    """Huecos para mover una cita propia: la cita no cuenta como ocupada y se usa su duración.
+
+    No comprueba el plazo ni el estado: eso lo decide `POST .../reschedule`.
+    """
+    booking = get_client_booking(db, booking_id, owner_id=client.id)
+    if booking is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, BOOKING_NOT_FOUND)
+    try:
+        availability = get_day_availability(
+            db,
+            # La duración guardada en la cita, no la actual del servicio (que pudo cambiar).
+            booking.ends_at - booking.starts_at,
+            day,
+            now=now,
+            ignore_booking_id=booking.id,
+        )
+    except DateOutOfRangeError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    return to_availability_read(day, booking.service_id, availability)

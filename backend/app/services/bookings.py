@@ -156,6 +156,13 @@ def list_client_bookings(
     return list(db.scalars(query.limit(limit)))
 
 
+def get_client_booking(db: Session, booking_id: int, *, owner_id: int) -> Booking | None:
+    """La cita `booking_id` si es de `owner_id`; None si no existe o es de otra persona.
+
+    Sin bloqueo: solo para leer. Quien modifica la cita la lee de nuevo con bloqueo."""
+    return db.scalar(select(Booking).where(Booking.id == booking_id, Booking.client_id == owner_id))
+
+
 def cancel_booking(
     db: Session,
     booking_id: int,

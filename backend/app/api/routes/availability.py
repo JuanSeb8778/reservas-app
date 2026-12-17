@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from app.api.deps import DbSession, Now
 from app.api.routes.services import NOT_FOUND
 from app.schemas.availability import AvailabilityRead, Slot
-from app.services.availability import DateOutOfRangeError, get_day_availability
+from app.services.availability import DateOutOfRangeError, DayAvailability, get_day_availability
 from app.services.catalog import get_service
 
 router = APIRouter(prefix="/availability", tags=["availability"])
@@ -45,9 +45,16 @@ def read_availability(
         )
     except DateOutOfRangeError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    return to_availability_read(day, service.id, availability)
+
+
+def to_availability_read(
+    day: dt.date, service_id: int, availability: DayAvailability
+) -> AvailabilityRead:
+    """Arma la respuesta; la comparte la ruta de un servicio y la de una cita existente."""
     return AvailabilityRead(
         date=day,
         timezone=availability.timezone,
-        service_id=service.id,
+        service_id=service_id,
         slots=[Slot(starts_at=s.start, ends_at=s.end) for s in availability.slots],
     )
