@@ -5,6 +5,7 @@ iniciar sesión, y la sesión se pide al confirmar la reserva. No revela quién 
 """
 
 import datetime as dt
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -39,7 +40,9 @@ def read_availability(
     if service is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     try:
-        availability = get_day_availability(db, service, day, now=now)
+        availability = get_day_availability(
+            db, timedelta(minutes=service.duration_minutes), day, now=now
+        )
     except DateOutOfRangeError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
     return AvailabilityRead(

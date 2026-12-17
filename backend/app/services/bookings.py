@@ -81,7 +81,7 @@ def create_booking(
     # el bloqueo de la fila del usuario debe durar hasta que la cita nueva esté insertada.
     ensure_booking_quota(db, client.id, now=now)
     try:
-        slot = find_slot(db, service, starts_at, now=now)
+        slot = find_slot(db, timedelta(minutes=service.duration_minutes), starts_at, now=now)
     except (DateOutOfRangeError, InvalidSlotError, SlotTakenError):
         db.rollback()  # no se va a insertar nada: se suelta el bloqueo
         raise
