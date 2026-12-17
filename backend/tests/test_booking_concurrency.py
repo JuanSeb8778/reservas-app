@@ -11,8 +11,10 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import psycopg
 import pytest
 from sqlalchemy import Engine, delete, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
@@ -93,7 +95,7 @@ def test_la_segunda_reserva_espera_a_la_primera_y_luego_falla(engine: Engine, re
     session_b = Session(bind=conn_b, expire_on_commit=False)
     thread: threading.Thread | None = None
     try:
-        pid_b = conn_b.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        pid_b = session_b.execute(text("SELECT pg_backend_pid()")).scalar_one()
         # SET LOCAL vale solo para la transacción actual (la que confirmará save_booking) y
         # evita que B espere eternamente si algo sale mal.
         session_b.execute(text("SET LOCAL lock_timeout = '5s'"))
@@ -145,7 +147,12 @@ def test_dos_reservas_que_se_bloquean_mutuamente_dan_409_y_no_un_error(engine: E
     - A inserta (sin confirmar) el hueco X.
     - B ya tiene (sin confirmar) el hueco Y y, con save_booking, intenta el X: espera a A.
     - A intenta el Y: espera a B. Ciclo. Postgres aborta una de las dos tras `deadlock_timeout`;
-      B lo tiene corto (1 s) y A larguísimo, así la víctima siempre es B.
+      B lo tiene corto (3 s, con margen para CI lenta; sigue por debajo de `lock_timeout` y de
+      JOIN_TIMEOUT) y A larguísimo, así la víctima siempre es B.
+
+    Usar dos huecos es solo un montaje para forzar el ciclo de forma determinista: en la app cada
+    transacción escribe una única cita, y allí el interbloqueo es el caso de dos peticiones que
+    escriben huecos que se solapan a la vez.
     """
     user_id, service_id = real_data
     slot_y = START + timedelta(hours=1)
@@ -156,11 +163,11 @@ def test_dos_reservas_que_se_bloquean_mutuamente_dan_409_y_no_un_error(engine: E
     session_b = Session(bind=conn_b, expire_on_commit=False)
     thread: threading.Thread | None = None
     try:
-        pid_b = conn_b.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        pid_b = session_b.execute(text("SELECT pg_backend_pid()")).scalar_one()
         # Límites para que un fallo nunca cuelgue la suite (deadlock_timeout necesita superusuario).
         session_a.execute(text("SET LOCAL deadlock_timeout = '30s'"))
         session_a.execute(text("SET LOCAL lock_timeout = '10s'"))
-        session_b.execute(text("SET LOCAL deadlock_timeout = '1s'"))
+        session_b.execute(text("SET LOCAL deadlock_timeout = '3s'"))
         session_b.execute(text("SET LOCAL lock_timeout = '10s'"))
 
         # B toma el hueco Y y A el X, sin confirmar ninguno.
@@ -182,7 +189,7 @@ def test_dos_reservas_que_se_bloquean_mutuamente_dan_409_y_no_un_error(engine: E
         thread.start()
         assert wait_until_blocked(engine, pid_b), f"B no llegó a esperar un bloqueo: {result}"
 
-        # A cierra el ciclo y espera a B hasta que Postgres aborte a B (~1 s).
+        # A cierra el ciclo y espera a B hasta que Postgres aborte a B (~3 s).
         session_a.add(new_booking_at(user_id, service_id, slot_y))
         session_a.flush()
 
@@ -201,3 +208,27 @@ def test_dos_reservas_que_se_bloquean_mutuamente_dan_409_y_no_un_error(engine: E
     with Session(engine) as session:
         count = session.query(Booking).filter(Booking.client_id == user_id).count()
     assert count == 0  # A hizo rollback y B fue abortada
+
+
+def test_un_error_operativo_que_no_es_interbloqueo_no_se_disfraza_de_409(engine: Engine, real_data):
+    user_id, service_id = real_data
+
+    session_a = Session(engine, expire_on_commit=False)
+    conn_b = engine.connect()
+    session_b = Session(bind=conn_b, expire_on_commit=False)
+    try:
+        # B espera como mucho 0,2 s el hueco que A tiene sin confirmar: Postgres cancela la
+        # espera con LockNotAvailable (un OperationalError), que no es un hueco ocupado.
+        session_b.execute(text("SET LOCAL lock_timeout = '200ms'"))
+        session_a.add(new_booking(user_id, service_id))
+        session_a.flush()
+
+        with pytest.raises(OperationalError) as caught:
+            save_booking(session_b, new_booking(user_id, service_id))
+
+        assert isinstance(caught.value.orig, psycopg.errors.LockNotAvailable)
+    finally:
+        session_a.rollback()
+        session_a.close()
+        session_b.close()
+        conn_b.close()

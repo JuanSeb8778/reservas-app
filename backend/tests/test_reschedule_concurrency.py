@@ -174,18 +174,22 @@ def test_reprogramar_sin_confirmar_y_luego_cancelar_espera_y_cancela_la_hora_nue
 
     assert outcome == "ok"
     assert value.status == BookingStatus.CANCELLED
+    assert value.starts_at == LATER  # B leyó la fila ya movida, no la anterior
     booking = stored(engine, booking_id)
     assert booking.status == BookingStatus.CANCELLED
     assert booking.starts_at == LATER  # canceló la hora nueva, no la que leyó antes
 
 
-def test_dos_reprogramaciones_de_la_misma_cita_se_turnan(engine: Engine, real_data):
+def test_reprogramar_tras_otra_reprogramacion_sin_confirmar_ve_la_hora_nueva(
+    engine: Engine, real_data
+):
     user_id, _, _, booking_id = real_data
+    soon = NOW + timedelta(hours=1)  # dentro del plazo de 2 h
 
     def move_on_a(session: Session) -> None:
         booking = lock_booking(session, booking_id)
-        booking.starts_at = LATER
-        booking.ends_at = LATER + timedelta(minutes=30)
+        booking.starts_at = soon
+        booking.ends_at = soon + timedelta(minutes=30)
         session.flush()
 
     outcome, value = race(
@@ -194,11 +198,12 @@ def test_dos_reprogramaciones_de_la_misma_cita_se_turnan(engine: Engine, real_da
         lambda s: reschedule_booking(s, booking_id, EVEN_LATER, now=NOW, owner_id=user_id),
     )
 
-    assert outcome == "ok"
-    assert value.starts_at == EVEN_LATER
+    # Sin el bloqueo de la fila, B decidiría con la hora vieja (muy lejana, dentro de plazo) y
+    # pisaría la de A. Con él, B espera, ve que la cita ya está a menos de 2 h y se rechaza.
+    assert outcome == "error"
+    assert isinstance(value, RescheduleClosedError)
     booking = stored(engine, booking_id)
-    # La de B parte de lo que dejó A (no pisa con datos viejos) y la cita sigue siendo una.
-    assert (booking.starts_at, booking.ends_at) == (EVEN_LATER, EVEN_LATER + timedelta(minutes=30))
+    assert (booking.starts_at, booking.ends_at) == (soon, soon + timedelta(minutes=30))
 
 
 def test_el_hueco_que_otro_cliente_ocupa_sin_confirmar_da_hueco_ocupado(engine: Engine, real_data):
