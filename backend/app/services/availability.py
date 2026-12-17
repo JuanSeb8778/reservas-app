@@ -127,7 +127,7 @@ def find_slot(
     Se hace en dos pasadas (primero sin citas, luego con ellas) para que un hueco ya reservado
     dé 409 (conflicto) y no 422 (petición inválida): son errores distintos para el cliente.
     Esto es solo un aviso temprano; quien garantiza que no haya dos citas solapadas es la
-    restricción de exclusión de la base de datos (ver `save_booking`).
+    restricción de exclusión de la base de datos (ver `_commit_or_slot_taken`).
     """
     tz = ZoneInfo(get_business_settings(db).timezone)
     try:
@@ -142,7 +142,7 @@ def find_slot(
     candidates = _day_slots(db, duration, day, tz, now=now, busy=[])
     slot = next((s for s in candidates if s.start == starts_at), None)
     if slot is None:
-        raise InvalidSlotError("Esa hora no está disponible para este servicio.")
+        raise InvalidSlotError("Esa hora no está disponible. Elige otra.")
     busy = _confirmed_busy(db, day, ignore_booking_id=ignore_booking_id)
     if _overlaps(slot.start, slot.end, busy):
         raise SlotTakenError("Esa hora ya está reservada. Elige otra.")

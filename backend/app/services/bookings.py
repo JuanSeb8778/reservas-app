@@ -1,4 +1,4 @@
-"""Reglas para crear y cancelar reservas."""
+"""Reglas para crear, cancelar y reprogramar reservas."""
 
 from datetime import datetime, timedelta
 
@@ -116,9 +116,10 @@ def _commit_or_slot_taken(db: Session) -> None:
     La restricción de exclusión de la base de datos decide, y aquí se traduce su fallo. Hay dos
     formas de perder la carrera:
     - La segunda espera a que la primera termine y entonces falla (ExclusionViolation).
-    - Postgres inserta la fila y comprueba la exclusión después, así que dos transacciones que
-      toman los mismos huecos en orden contrario pueden esperarse una a otra: Postgres aborta
-      una (DeadlockDetected). No se reintenta: la otra transacción casi seguro tomó el hueco.
+    - Postgres escribe la fila y comprueba la exclusión después. Si dos peticiones escriben a la
+      vez huecos que se solapan, cada una puede encontrar la fila aún sin confirmar de la otra y
+      esperarla: Postgres aborta una (DeadlockDetected). No se reintenta: la otra petición casi
+      seguro tomó el hueco.
     """
     try:
         db.commit()
