@@ -57,6 +57,7 @@ class BookingRead(BaseModel):
     # Se envía como texto ("25000.00"), igual que el precio del servicio.
     price: Decimal
     created_at: UtcDatetime
+    cancelled_at: UtcDatetime | None
 
 
 class BookingServiceRead(BaseModel):
@@ -78,4 +79,5 @@ class MyBookingRead(BaseModel):
     status: BookingStatus
     price: Decimal
     created_at: UtcDatetime
+    cancelled_at: UtcDatetime | None
     service: BookingServiceRead

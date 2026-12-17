@@ -6,16 +6,27 @@ siempre a nombre del usuario de la sesión: el cliente nunca envía su propio id
 
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Path, Query, status
 
 from app.api.deps import ClientUser, DbSession, Now
+from app.api.errors import CodedError, CodedHTTPException, ErrorCode
 from app.api.routes.services import NOT_FOUND
 from app.schemas.booking import BookingCreate, BookingRead, BookingScope, MyBookingRead
 from app.services.availability import DateOutOfRangeError, InvalidSlotError, SlotTakenError
-from app.services.bookings import create_booking, list_client_bookings
+from app.services.bookings import (
+    BookingLimitError,
+    CancellationClosedError,
+    cancel_booking,
+    create_booking,
+    list_client_bookings,
+)
 from app.services.catalog import get_service
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
+
+# Misma respuesta para una cita que no existe y para la de otra persona: así no se puede
+# averiguar qué ids existen.
+BOOKING_NOT_FOUND = "La cita no existe"
 
 
 # Va antes de cualquier ruta futura con parámetro (/{booking_id}): FastAPI resuelve en orden y
@@ -45,7 +56,11 @@ def list_mine(
         status.HTTP_401_UNAUTHORIZED: {"description": "No autenticado o token inválido"},
         status.HTTP_403_FORBIDDEN: {"description": "Solo para clientes"},
         status.HTTP_404_NOT_FOUND: {"description": NOT_FOUND},
-        status.HTTP_409_CONFLICT: {"description": "Esa hora ya está reservada"},
+        status.HTTP_409_CONFLICT: {
+            "model": CodedError,
+            "description": "Esa hora ya está reservada (code slot_taken) o el cliente ya tiene "
+            "el máximo de citas por venir (code booking_limit_reached)",
+        },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "description": "Datos inválidos, hora no disponible, o fecha pasada o demasiado lejana"
         },
@@ -59,6 +74,41 @@ def create(data: BookingCreate, db: DbSession, now: Now, client: ClientUser) -> 
         booking = create_booking(db, client, service, data.starts_at, now=now)
     except (DateOutOfRangeError, InvalidSlotError) as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    except BookingLimitError as exc:
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT, str(exc), ErrorCode.BOOKING_LIMIT_REACHED
+        ) from None
     except SlotTakenError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+        raise CodedHTTPException(status.HTTP_409_CONFLICT, str(exc), ErrorCode.SLOT_TAKEN) from None
     return BookingRead.model_validate(booking)
+
+
+@router.post(
+    "/{booking_id}/cancel",
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "No autenticado o token inválido"},
+        status.HTTP_403_FORBIDDEN: {"description": "Solo para clientes"},
+        status.HTTP_404_NOT_FOUND: {"description": BOOKING_NOT_FOUND + " o no es del usuario"},
+        status.HTTP_409_CONFLICT: {
+            "model": CodedError,
+            "description": "Faltan menos de 2 horas o la cita ya empezó (code cancellation_closed)",
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"description": "Id inválido"},
+    },
+)
+def cancel(
+    booking_id: Annotated[int, Path(ge=1, le=2_147_483_647)],
+    db: DbSession,
+    now: Now,
+    client: ClientUser,
+) -> MyBookingRead:
+    """Cancela una cita propia. Cancelar una ya cancelada responde 200 sin cambiar nada."""
+    try:
+        booking = cancel_booking(db, booking_id, now=now, owner_id=client.id)
+    except CancellationClosedError as exc:
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT, str(exc), ErrorCode.CANCELLATION_CLOSED
+        ) from None
+    if booking is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, BOOKING_NOT_FOUND)
+    return MyBookingRead.model_validate(booking)

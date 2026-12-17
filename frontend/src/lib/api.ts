@@ -2,16 +2,25 @@
 // - Todas las rutas empiezan por /api (el proxy de Vite las envía al backend).
 // - `credentials: 'include'` hace que el navegador envíe las cookies (el refresh token).
 
+// Códigos de error estables de la API: distinguen casos que comparten estado HTTP (varios 409).
+// Deben coincidir con ErrorCode en backend/app/api/errors.py
+export type ErrorCode = 'slot_taken' | 'booking_limit_reached' | 'cancellation_closed'
+
 export class ApiError extends Error {
   // 0 = no hubo respuesta (sin conexión, servidor caído).
   status: number
+  // Solo algunos errores de la API traen código (`code` en el cuerpo); el resto, null.
+  code: ErrorCode | null
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code: ErrorCode | null = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
   }
 }
+
+const ERROR_CODES: readonly string[] = ['slot_taken', 'booking_limit_reached', 'cancellation_closed']
 
 const NETWORK_ERROR = 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.'
 // Los mensajes de validación de Pydantic vienen en inglés y pensados para desarrolladores.
@@ -25,8 +34,11 @@ const UNEXPECTED_ERROR = 'Ocurrió un error inesperado. Inténtalo de nuevo.'
 // `detail` (p. ej. un 500 en texto plano), se usa un mensaje propio: `statusText` viene en
 // inglés ("Internal Server Error").
 function toApiError(response: Response, body: unknown): ApiError {
-  const detail = (body as { detail?: unknown } | undefined)?.detail
-  if (typeof detail === 'string') return new ApiError(response.status, detail)
+  const { detail, code } = (body ?? {}) as { detail?: unknown; code?: unknown }
+  if (typeof detail === 'string') {
+    const known = typeof code === 'string' && ERROR_CODES.includes(code) ? (code as ErrorCode) : null
+    return new ApiError(response.status, detail, known)
+  }
   if (response.status === 422) return new ApiError(response.status, VALIDATION_ERROR)
   if (response.status >= 500) return new ApiError(response.status, SERVER_ERROR)
   return new ApiError(response.status, UNEXPECTED_ERROR)

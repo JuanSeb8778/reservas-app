@@ -1,12 +1,16 @@
 import { useEffect, useRef } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 
+import { Notice } from '../components/Notice'
 import { Page } from '../components/Page'
+import { linkClasses } from '../components/buttonStyles'
 import { useSession } from '../features/auth/useSession'
 import { DaySection } from '../features/booking/DaySection'
 import { splitShiftStarts } from '../features/booking/format'
 import { formatServiceSummary } from '../features/services/format'
 import { useServices } from '../features/services/useServices'
+import { useMyBookings } from '../features/my-bookings/useMyBookings'
+import { UPCOMING_CAP } from '../features/my-bookings/view'
 import { PickerBar, PickerSlip } from '../features/booking/PickerSummary'
 import { bookingSearch, CONFIRM_PATH, PICKER_PATH, readBookingParams } from '../features/booking/params'
 import { ServiceSection } from '../features/booking/ServiceSection'
@@ -54,6 +58,10 @@ export function BookingPage() {
     urlDay !== null && params.time && items.some((item) => item.time === params.time) ? params.time : null
 
   const isAdmin = session.status === 'authenticated' && session.user.role === 'admin'
+  // Solo se piden las citas de un cliente con sesión (un administrador recibiría 403).
+  const isClient = session.status === 'authenticated' && session.user.role === 'client'
+  const upcoming = useMyBookings('upcoming', isClient)
+  const atCap = isClient && (upcoming.data?.length ?? 0) >= UPCOMING_CAP
   const currency = settings.data?.currency
   const summary = service ? formatServiceSummary(service.duration_minutes, service.price, currency) : null
   const chosenDay = params.serviceId !== null && day ? day : null
@@ -103,6 +111,16 @@ export function BookingPage() {
           Reserva tu <span className="marker">hora</span>
         </h1>
         <p className="mt-2 max-w-prose text-muted">Elige el servicio, el día y la hora. Confirmas al final.</p>
+        {atCap && (
+          <Notice className="mt-4 max-w-prose">
+            Ya tienes {upcoming.data?.length} citas por venir y el máximo es {UPCOMING_CAP}. Puedes ver horarios, pero para apartar otra
+            primero cancela una en{' '}
+            <Link to="/mis-citas" className={linkClasses}>
+              Mis citas
+            </Link>
+            .
+          </Notice>
+        )}
       </div>
 
       {/* El relleno inferior deja sitio a la barra fija del móvil. */}

@@ -50,6 +50,23 @@ export function toView(booking: MyBooking, timeZone: string, currency?: string):
 // Tope que devuelve la API (MAX_RESULTS en backend/app/services/bookings.py).
 export const API_LIMIT = 50
 
+// Tope de citas por venir por persona (MAX_UPCOMING_PER_CLIENT en backend/app/services/bookings.py).
+export const UPCOMING_CAP = 3
+// Hasta cuántas horas antes del inicio se puede cancelar (CANCELLATION_CUTOFF en el backend).
+export const CANCEL_CUTOFF_HOURS = 2
+
+// 'yes': se puede cancelar; 'too-late': faltan menos de CANCEL_CUTOFF_HOURS (exactamente 2 h aún
+// se puede); 'started': ya empezó. El servidor es quien decide: esto solo evita ofrecer un botón
+// que sabemos que fallaría.
+export type Cancelability = 'yes' | 'too-late' | 'started'
+
+export function cancelability(view: BookingView, now: Date): Cancelability {
+  const untilStart = Date.parse(view.startsAt) - now.getTime()
+  if (untilStart <= 0) return 'started'
+  if (untilStart < CANCEL_CUTOFF_HOURS * 3_600_000) return 'too-late'
+  return 'yes'
+}
+
 // ¿Ya empezó y aún no termina? Una cita en curso sigue contando como próxima.
 export function isInProgress(view: BookingView, now: Date): boolean {
   return Date.parse(view.startsAt) <= now.getTime() && now.getTime() < Date.parse(view.endsAt)

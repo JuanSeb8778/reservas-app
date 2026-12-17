@@ -5,8 +5,10 @@ import { capitalize } from '../business/format'
 import { PICKER_PATH } from '../booking/params'
 import { SlipRow } from '../booking/BookingSlip'
 import { formatDeviceClock } from '../booking/format'
+import { CancelAction, CancelPanel } from './CancelBooking'
 import { JustBooked } from './JustBooked'
-import { API_LIMIT, slipTiming, type BookingView } from './view'
+import type { CancelFlow } from './useCancelFlow'
+import { API_LIMIT, UPCOMING_CAP, slipTiming, type BookingView } from './view'
 
 const PAD = 'px-5 sm:px-8'
 
@@ -18,12 +20,16 @@ export function UpcomingList({
   inProgress,
   showDeviceClock,
   justBooked,
+  cancel,
+  now,
 }: {
   bookings: BookingView[]
   daysToNext: number
   inProgress: boolean
   showDeviceClock: boolean
   justBooked?: number
+  cancel: CancelFlow
+  now: Date
 }) {
   const [next, ...others] = bookings
   return (
@@ -35,19 +41,34 @@ export function UpcomingList({
             timing={slipTiming(daysToNext, inProgress)}
             showDeviceClock={showDeviceClock}
             isJustBooked={next.id === justBooked}
+            cancel={cancel}
+            now={now}
           />
         </li>
         {others.map((view) => (
-          <CompactRow key={view.id} view={view} isJustBooked={view.id === justBooked} />
+          <CompactRow
+            key={view.id}
+            view={view}
+            isJustBooked={view.id === justBooked}
+            cancel={cancel}
+            now={now}
+          />
         ))}
       </ol>
       <div className={`${PAD} pt-2 pb-5 sm:pb-8`}>
         {bookings.length >= API_LIMIT && (
           <p className="mb-4 text-sm text-muted">Mostramos tus {API_LIMIT} próximas citas.</p>
         )}
-        <Link to={PICKER_PATH} className={buttonClasses('primary', 'w-full sm:w-auto')}>
-          Reservar otra cita
-        </Link>
+        {bookings.length >= UPCOMING_CAP ? (
+          <p className="text-sm text-muted">
+            Tienes {bookings.length} citas por venir y el máximo es {UPCOMING_CAP}. Para reservar otra,
+            cancela alguna.
+          </p>
+        ) : (
+          <Link to={PICKER_PATH} className={buttonClasses('primary', 'w-full sm:w-auto')}>
+            Reservar otra cita
+          </Link>
+        )}
       </div>
     </>
   )
@@ -58,11 +79,15 @@ function NextSlip({
   timing,
   showDeviceClock,
   isJustBooked,
+  cancel,
+  now,
 }: {
   view: BookingView
   timing: string | null
   showDeviceClock: boolean
   isJustBooked: boolean
+  cancel: CancelFlow
+  now: Date
 }) {
   return (
     <article aria-labelledby={`booking-${view.id}-title`} className={`${PAD} pt-1 pb-4`}>
@@ -115,16 +140,30 @@ function NextSlip({
           )}
         </SlipRow>
       </dl>
-      {/* Pie de la ficha. El hueco de la derecha queda reservado para "Cancelar" (aún no existe). */}
-      <div className="flex min-h-11 items-center justify-between gap-3 border-t border-line pt-3">
-        <p className="text-sm text-muted">Apartada el {view.bookedOn}</p>
-        <div />
-      </div>
+      {/* Pie de la ficha. Al pedir cancelar, el pie se convierte en el panel de confirmación. */}
+      {cancel.openId === view.id ? (
+        <CancelPanel view={view} flow={cancel} layout="slip" />
+      ) : (
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-3">
+          <p className="text-sm text-muted">Apartada el {view.bookedOn}</p>
+          <CancelAction view={view} flow={cancel} now={now} layout="slip" />
+        </div>
+      )}
     </article>
   )
 }
 
-function CompactRow({ view, isJustBooked }: { view: BookingView; isJustBooked: boolean }) {
+function CompactRow({
+  view,
+  isJustBooked,
+  cancel,
+  now,
+}: {
+  view: BookingView
+  isJustBooked: boolean
+  cancel: CancelFlow
+  now: Date
+}) {
   return (
     <li className={`${PAD} grid grid-cols-[3.5rem_minmax(0,1fr)] items-start gap-4 border-t border-line py-4`}>
       {/* Hoja de calendario decorativa: el texto completo va para lectores de pantalla. */}
@@ -153,7 +192,9 @@ function CompactRow({ view, isJustBooked }: { view: BookingView; isJustBooked: b
           </span>
         </p>
         {isJustBooked && <JustBooked className="mt-1" />}
+        {cancel.openId !== view.id && <CancelAction view={view} flow={cancel} now={now} layout="row" />}
       </div>
+      {cancel.openId === view.id && <CancelPanel view={view} flow={cancel} layout="row" />}
     </li>
   )
 }

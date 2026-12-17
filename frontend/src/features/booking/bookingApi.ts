@@ -11,6 +11,11 @@ export function createBooking(input: BookingInput) {
   return apiFetch<Booking>('/bookings', { method: 'POST', body: JSON.stringify(input) })
 }
 
+// Cancela una cita propia. Cancelar una ya cancelada también responde 200.
+export function cancelBooking(id: number) {
+  return apiFetch<MyBooking>(`/bookings/${id}/cancel`, { method: 'POST' })
+}
+
 // Las citas del usuario de la sesión: próximas o historial (la API devuelve como mucho 50).
 export function fetchMyBookings(scope: BookingScope, signal?: AbortSignal) {
   return apiFetch<MyBooking[]>(`/bookings/me?scope=${scope}`, { signal })

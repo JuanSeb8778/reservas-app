@@ -26,6 +26,7 @@ export type Booking = {
   status: BookingStatus
   price: string // texto ("25000.00"), igual que Service.price
   created_at: string // UTC
+  cancelled_at: string | null // UTC; solo si está cancelada
 }
 
 // BookingScope (backend/app/schemas/booking.py)
@@ -39,6 +40,7 @@ export type MyBooking = {
   status: BookingStatus
   price: string // el precio que se pagó (copia del servicio al reservar), no el de hoy
   created_at: string // UTC
+  cancelled_at: string | null // UTC; solo si está cancelada
   service: { id: number; name: string } // BookingServiceRead
 }
 

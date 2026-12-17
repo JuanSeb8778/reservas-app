@@ -1,5 +1,6 @@
 import { Button } from './Button'
 import { AlertIcon } from './icons'
+import { DANGER_ALERT } from './alertStyles'
 
 // Error al cargar datos de una zona de la página, con un botón para volver a intentarlo.
 // Va dentro de la misma hoja que el contenido, así el resto de la página sigue usable.
@@ -18,7 +19,7 @@ export function QueryError({
     <div className="grid justify-items-start gap-3">
       <p
         role="alert"
-        className="flex w-full items-start gap-2.5 rounded-control border-l-4 border-danger bg-danger-soft px-3.5 py-3 text-sm text-ink"
+        className={`${DANGER_ALERT} w-full`}
       >
         <AlertIcon className="mt-0.5 size-4 shrink-0 text-danger" />
         <span>
