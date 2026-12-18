@@ -129,8 +129,15 @@ function ClientBookings({ name }: { name: string }) {
         }
       : null
 
+  // El aviso de una cancelación manda sobre el de haber reprogramado.
+  const notice = cancel.notice ?? rescheduledNotice
+
   return (
     <Page className="max-w-6xl">
+      {/* Layout lleva el foco al h1 al llegar. Con el aviso de reprogramar la página aún cargando, el
+          aviso aparecerá después y tomará el foco él mismo: este marcador (no enfocable) le quita el
+          destino a Layout para que el foco se mueva una sola vez. */}
+      {rescheduled && !ready && <span data-autofocus />}
       <h1 ref={heading} tabIndex={-1} className="text-[1.875rem] leading-[1.1] font-bold sm:text-4xl">
         Mis citas
       </h1>
@@ -188,12 +195,10 @@ function ClientBookings({ name }: { name: string }) {
                   <h2 id="upcoming-heading" className={`${SHEET_HEADING} px-5 pt-5 sm:px-8 sm:pt-6`}>
                     Próximas
                   </h2>
-                  {(cancel.notice ?? rescheduledNotice) && (
+                  {notice && (
                     <div className="px-5 pt-3 pb-2 sm:px-8">
-                      <CancelNoticeBanner
-                        notice={(cancel.notice ?? rescheduledNotice)!}
-                        landing={!cancel.notice}
-                      />
+                      {/* key: cada aviso nuevo es otra instancia, que toma el foco al montarse. */}
+                      <CancelNoticeBanner key={notice.text} notice={notice} landing={!cancel.notice} />
                     </div>
                   )}
                   {upcomingViews.length > 0 ? (
