@@ -88,7 +88,8 @@ function Reschedule({ bookingId }: { bookingId: number | null }) {
 
   // Al confirmar se guarda la elección: durante el POST la lista se recarga y esa hora cambia de
   // sitio, pero la pantalla debe seguir mostrando lo que se está enviando.
-  const [locked, setLocked] = useState<{ slot: Slot; time: string; day: string } | null>(null)
+  // `from`: cómo se llamaba la cita antes ("jueves 17 de diciembre a las 09:00"), para el aviso final.
+  const [locked, setLocked] = useState<{ slot: Slot; time: string; day: string; from: string } | null>(null)
   const settled = reschedule.isPending || reschedule.isSuccess
   const chosen = settled
     ? locked
@@ -110,26 +111,43 @@ function Reschedule({ bookingId }: { bookingId: number | null }) {
     },
   }
 
+  // Cambio hecho: a "Mis citas" con el aviso "antes → ahora".
+  function finish(id: number, startsAt: string, from: string) {
+    if (!zone) return
+    void navigate('/mis-citas', {
+      replace: true,
+      state: {
+        rescheduled: id,
+        from,
+        to: `${formatDayLong(todayInTimezone(zone, new Date(startsAt)))} a las ${formatSlotTime(startsAt, zone)}`,
+      },
+    })
+  }
+
+  // La respuesta se perdió (red) pero el servidor sí guardó el cambio: la recarga de "próximas" trae
+  // la cita ya en la hora enviada. Es un éxito, no un error que reintentar.
+  const savedAfterError =
+    reschedule.isError && locked && booking && Date.parse(booking.starts_at) === Date.parse(locked.slot.starts_at)
+      ? { id: booking.id, startsAt: booking.starts_at, from: locked.from }
+      : null
+  useEffect(() => {
+    if (savedAfterError) finish(savedAfterError.id, savedAfterError.startsAt, savedAfterError.from)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedAfterError?.id, savedAfterError?.startsAt])
+
   function focusHour() {
     requestAnimationFrame(() => document.getElementById('time-heading')?.focus())
   }
 
   function confirm() {
     if (reschedule.isPending || !chosen || !view || !zone || bookingId === null) return
-    setLocked(chosen)
+    const from = `${view.dayLong} a las ${view.start}`
+    setLocked({ ...chosen, from })
     const { slot: slotToSend, time: sentTime, day: sentDay } = chosen
     reschedule.mutate(
       { id: bookingId, starts_at: slotToSend.starts_at },
       {
-        onSuccess: (updated) =>
-          navigate('/mis-citas', {
-            replace: true,
-            state: {
-              rescheduled: updated.id,
-              from: `${view.dayLong} a las ${view.start}`,
-              to: `${formatDayLong(todayInTimezone(zone, new Date(updated.starts_at)))} a las ${formatSlotTime(updated.starts_at, zone)}`,
-            },
-          }),
+        onSuccess: (updated) => finish(updated.id, updated.starts_at, from),
         onError: (error) => {
           if (!(error instanceof ApiError)) return
           const taken = error.status === 409 && error.code === 'slot_taken'
