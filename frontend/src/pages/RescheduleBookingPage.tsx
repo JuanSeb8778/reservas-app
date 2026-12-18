@@ -13,13 +13,20 @@ import { formatDayLong, formatSlotTime, splitShiftStarts, todayInTimezone } from
 import { bookingSearch, readBookingParams } from '../features/booking/params'
 import { findSlot, slotItems } from '../features/booking/slots'
 import { TimeSection } from '../features/booking/TimeSection'
-import type { MyBooking, Slot } from '../features/booking/types'
+import type { Slot } from '../features/booking/types'
 import { useBookingCalendarQuery } from '../features/booking/useBookingCalendarQuery'
 import { useMyBookings } from '../features/my-bookings/useMyBookings'
 import { cancelability, CHANGE_CUTOFF_HOURS, toView } from '../features/my-bookings/view'
 import { readBookingId } from '../features/reschedule/paths'
 import { RescheduleBar, RescheduleSlip, SUMMARY_ID } from '../features/reschedule/RescheduleSlip'
-import { RescheduleClosed, RescheduleNotFound, RescheduleSkeleton, RescheduleStarted } from '../features/reschedule/states'
+import {
+  RescheduleClosed,
+  RescheduleNoDays,
+  RescheduleNotFound,
+  RescheduleSkeleton,
+  RescheduleStarted,
+  TOO_LATE_MESSAGE,
+} from '../features/reschedule/states'
 import { useBookingAvailability } from '../features/reschedule/useBookingAvailability'
 import { useRescheduleBooking } from '../features/reschedule/useRescheduleBooking'
 import { ApiError } from '../lib/api'
@@ -58,13 +65,10 @@ function Reschedule({ bookingId }: { bookingId: number | null }) {
   }, [])
 
   // La cita se busca entre las próximas (el tope de 3 garantiza que está). Si el servidor dice que
-  // ya no se puede (409), la recarga puede sacarla de la lista: se conserva la última vista para
-  // poder decir "tu cita sigue el…".
-  const found = bookingId !== null ? upcoming.data?.find((item) => item.id === bookingId) : undefined
-  const [kept, setKept] = useState<MyBooking | null>(null)
-  if (found && found !== kept) setKept(found)
-  const closedByServer = reschedule.error instanceof ApiError && reschedule.error.code === 'reschedule_closed'
-  const booking = found ?? (closedByServer ? kept : null)
+  // ya no se puede (409), la recarga puede sacarla de la lista: entonces no se promete "tu cita sigue…".
+  const booking = bookingId !== null ? upcoming.data?.find((item) => item.id === bookingId) : undefined
+  const closedError =
+    reschedule.error instanceof ApiError && reschedule.error.code === 'reschedule_closed' ? reschedule.error : null
   const view = booking && timezone ? toView(booking, timezone, settings.data?.currency) : null
 
   // Día: el de la URL si se puede reservar; si no, el de la propia cita; si no, el primer día abierto.
@@ -146,7 +150,7 @@ function Reschedule({ bookingId }: { bookingId: number | null }) {
   const pending =
     !calendarZone.error &&
     !upcomingZone.error &&
-    (!calendar || !timezone || upcoming.isPending || (!booking && upcoming.isFetching && !closedByServer))
+    (!calendar || !timezone || upcoming.isPending || (!booking && upcoming.isFetching && !closedError))
 
   const rangeOf = (slot: Slot) =>
     zone ? `${formatSlotTime(slot.starts_at, zone)} – ${formatSlotTime(slot.ends_at, zone)}` : ''
@@ -173,19 +177,20 @@ function Reschedule({ bookingId }: { bookingId: number | null }) {
       )
     }
     // El error de la mutación se evalúa antes que "no existe": la recarga que sigue puede sacar la
-    // cita de la lista.
-    const when = view ? `${view.dayLong} a las ${view.start}` : null
-    if (closedByServer) return <RescheduleClosed when={when} />
+    // cita de la lista. Se muestra el motivo del servidor (cancelada, ya empezó, menos de 2 h); "tu
+    // cita sigue…" solo cuando la lista ya se recargó y la cita continúa en ella.
+    const when = view && !upcoming.isFetching ? `${view.dayLong} a las ${view.start}` : null
+    if (closedError) return <RescheduleClosed message={closedError.message} when={when} />
     if (!booking || !view || status(reschedule.error) === 404 || status(availability.error) === 404) {
       return <RescheduleNotFound />
     }
     if (!settled) {
       const state = cancelability(view, now)
       if (state === 'started') return <RescheduleStarted />
-      if (state === 'too-late') return <RescheduleClosed when={when} />
+      if (state === 'too-late') return <RescheduleClosed message={TOO_LATE_MESSAGE} when={when} />
     }
     if (!calendar?.hasHours || !day || !timezone) {
-      return <RescheduleNotFound />
+      return <RescheduleNoDays hasHours={!!calendar?.hasHours} />
     }
 
     const late = !!chosen && Date.parse(chosen.slot.starts_at) - now.getTime() < CHANGE_CUTOFF_HOURS * 3_600_000

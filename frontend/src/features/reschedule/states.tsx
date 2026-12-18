@@ -9,10 +9,14 @@ import { DayStripSkeleton } from '../booking/DayStrip'
 import { SlotPickerSkeleton } from '../booking/SlotPicker'
 import { CHANGE_CUTOFF_HOURS } from '../my-bookings/view'
 
-// Ya no se puede reprogramar (faltan menos de 2 h, ya sea por el reloj o porque el servidor lo
-// rechazó). El botón recibe el foco, que es lo único útil que queda, y lleva el mensaje como
-// descripción (como SlotGone): un solo anuncio.
-export function RescheduleClosed({ when }: { when: string | null }) {
+// Texto cuando el reloj del navegador dice que faltan menos de 2 h (el servidor da el suyo).
+export const TOO_LATE_MESSAGE = `Ya no se puede reprogramar: faltan menos de ${CHANGE_CUTOFF_HOURS} horas.`
+
+// Ya no se puede reprogramar. `message` es el motivo real: el del servidor (cancelada, ya empezó, menos
+// de 2 h) o TOO_LATE_MESSAGE. `when` ("jueves 17 de diciembre a las 09:00") solo si la cita sigue
+// entre las próximas. El botón recibe el foco, que es lo único útil que queda, y lleva el mensaje
+// como descripción (como SlotGone): un solo anuncio.
+export function RescheduleClosed({ message, when }: { message: string; when: string | null }) {
   const link = useRef<HTMLAnchorElement>(null)
   useEffect(() => link.current?.focus(), [])
   return (
@@ -20,11 +24,27 @@ export function RescheduleClosed({ when }: { when: string | null }) {
       <p id="reschedule-closed" className={`${DANGER_ALERT} w-full`}>
         <AlertIcon className="mt-0.5 size-4 shrink-0 text-danger" />
         <span>
-          Ya no se puede reprogramar: faltan menos de {CHANGE_CUTOFF_HOURS} horas.
+          {message}
           {when && ` Tu cita sigue el ${when}.`}
         </span>
       </p>
       <Link ref={link} to="/mis-citas" aria-describedby="reschedule-closed" className={buttonClasses('primary')}>
+        Volver a mis citas
+      </Link>
+    </div>
+  )
+}
+
+// El negocio no tiene horario publicado o no hay ningún día abierto en los próximos 60 días.
+export function RescheduleNoDays({ hasHours }: { hasHours: boolean }) {
+  return (
+    <div className="grid justify-items-start gap-4">
+      <p className="max-w-prose text-lg">
+        {hasHours
+          ? 'No hay días con horario en los próximos días, así que ahora no se puede mover la cita.'
+          : 'El negocio aún no ha publicado su horario, así que todavía no se puede mover la cita.'}
+      </p>
+      <Link to="/mis-citas" className={buttonClasses('secondary')}>
         Volver a mis citas
       </Link>
     </div>
@@ -42,14 +62,18 @@ export function RescheduleStarted() {
   )
 }
 
-// No está entre las próximas: no existe, es de otra persona, se canceló o ya pasó.
+// No está entre las próximas: no existe, es de otra persona, se canceló o ya pasó. Puede aparecer
+// con el foco en un botón que acaba de desaparecer (un 404 al confirmar): el enlace lo recibe y lleva
+// el mensaje como descripción.
 export function RescheduleNotFound() {
+  const link = useRef<HTMLAnchorElement>(null)
+  useEffect(() => link.current?.focus(), [])
   return (
     <div className="grid justify-items-start gap-4">
-      <p className="max-w-prose text-lg">
+      <p id="reschedule-not-found" className="max-w-prose text-lg">
         No encontramos esta cita entre las próximas. Puede que esté cancelada o que ya haya pasado.
       </p>
-      <Link to="/mis-citas" className={buttonClasses('secondary')}>
+      <Link ref={link} to="/mis-citas" aria-describedby="reschedule-not-found" className={buttonClasses('secondary')}>
         Ver mis citas
       </Link>
     </div>
