@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 
 import psycopg
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, func, select, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session, joinedload
 
@@ -24,6 +24,11 @@ MAX_UPCOMING_PER_CLIENT = 3
 # Hasta cuánto antes del inicio puede cancelar o reprogramar el cliente. Exactamente 2 h todavía se
 # permite.
 CHANGE_CUTOFF = timedelta(hours=2)
+
+# Clave del candado de Postgres que turna las escrituras de citas. El negocio atiende de una en
+# una, así que serializarlas no cuesta nada. Se suelta solo al confirmar o deshacer. Con varios
+# profesionales (tabla `staff`) pasaría a ser un candado por profesional.
+BOOKING_WRITE_LOCK_KEY = 7_203_001
 
 
 class BookingLimitError(Exception):
@@ -112,16 +117,28 @@ def save_booking(db: Session, booking: Booking) -> Booking:
 def _commit_or_slot_taken(db: Session) -> None:
     """Confirma la transacción; si el hueco lo ganó otra, hace rollback y lanza SlotTakenError.
 
+    Antes de confirmar toma `BOOKING_WRITE_LOCK_KEY`: las escrituras que pueden chocar con la
+    restricción de exclusión se turnan y así no hay interbloqueos entre ellas.
+
     La comprobación de find_slot no basta: dos peticiones a la vez pueden ver el hueco libre.
     La restricción de exclusión de la base de datos decide, y aquí se traduce su fallo. Hay dos
     formas de perder la carrera:
     - La segunda espera a que la primera termine y entonces falla (ExclusionViolation).
-    - Postgres escribe la fila y comprueba la exclusión después. Si dos peticiones escriben a la
-      vez huecos que se solapan, cada una puede encontrar la fila aún sin confirmar de la otra y
-      esperarla: Postgres aborta una (DeadlockDetected). No se reintenta: la otra petición casi
-      seguro tomó el hueco.
+    - Postgres escribe la fila y comprueba la exclusión después: dos peticiones que escriben a
+      la vez huecos que se solapan podrían esperarse mutuamente (DeadlockDetected). El candado
+      lo evita; la traducción queda como red de seguridad para escritores que no lo tomen.
+      No se reintenta: la otra petición casi seguro tomó el hueco.
+
+    Orden de bloqueos (sin ciclos): crear tiene la fila del usuario y luego el candado;
+    reprogramar, la fila de la cita y luego el candado; cancelar no toma el candado (su UPDATE
+    deja de ser `confirmed`, no se comprueba la exclusión). Quien tiene el candado solo necesita
+    KEY SHARE de usuario y servicio (compatible con lo anterior) y su propia fila de cita.
     """
     try:
+        # no_autoflush: con autoflush activo, este SELECT escribiría antes el INSERT/UPDATE
+        # pendiente y el candado llegaría tarde. (La sesión de la app lo tiene desactivado.)
+        with db.no_autoflush:
+            db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": BOOKING_WRITE_LOCK_KEY})
         db.commit()
     except (IntegrityError, OperationalError) as exc:
         db.rollback()

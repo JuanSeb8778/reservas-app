@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.core.security import hash_password
 from app.models import Booking, Service, User
 from app.services.availability import SlotTakenError
-from app.services.bookings import save_booking
+from app.services.bookings import BOOKING_WRITE_LOCK_KEY, save_booking
 
 START = datetime(2030, 3, 4, 14, 0, tzinfo=UTC)
 # Tiempo máximo que se espera a un hilo: así un fallo no puede colgar toda la suite.
@@ -141,8 +141,13 @@ def test_la_segunda_reserva_espera_a_la_primera_y_luego_falla(engine: Engine, re
 
 
 def test_dos_reservas_que_se_bloquean_mutuamente_dan_409_y_no_un_error(engine: Engine, real_data):
-    """Interbloqueo real: Postgres inserta la fila y comprueba la exclusión después, así que dos
-    transacciones que toman los mismos huecos en orden contrario se esperan una a otra.
+    """Red de seguridad: interbloqueo real entre escritores que NO toman el candado de escritura.
+
+    A escribe filas a pelo, sin pasar por `_commit_or_slot_taken` (que toma el candado), así que
+    el ciclo todavía puede darse y se comprueba que se traduce a 409.
+
+    Postgres inserta la fila y comprueba la exclusión después, así que dos transacciones que
+    toman los mismos huecos en orden contrario se esperan una a otra.
 
     - A inserta (sin confirmar) el hueco X.
     - B ya tiene (sin confirmar) el hueco Y y, con save_booking, intenta el X: espera a A.
@@ -232,3 +237,87 @@ def test_un_error_operativo_que_no_es_interbloqueo_no_se_disfraza_de_409(engine:
         session_a.close()
         session_b.close()
         conn_b.close()
+
+
+def wait_until_blocked_on_advisory_lock(engine: Engine, pid: int, timeout: float = 5) -> bool:
+    """Espera (con límite) a que `pid` esté esperando un candado de aviso (advisory) en concreto,
+    y no otro bloqueo cualquiera."""
+    deadline = time.monotonic() + timeout
+    with engine.connect() as conn:
+        while time.monotonic() < deadline:
+            waiting = conn.execute(
+                text(
+                    "SELECT count(*) FROM pg_locks "
+                    "WHERE pid = :pid AND locktype = 'advisory' AND NOT granted"
+                ),
+                {"pid": pid},
+            ).scalar_one()
+            if waiting:
+                return True
+            time.sleep(0.05)
+    return False
+
+
+def count_deadlocks(engine: Engine) -> int:
+    with engine.connect() as conn:
+        conn.execute(text("SELECT pg_stat_clear_snapshot()"))
+        return conn.execute(
+            text("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()")
+        ).scalar_one()
+
+
+def test_el_candado_de_escritura_hace_esperar_a_la_segunda_reserva_sin_interbloqueo(
+    engine: Engine, real_data
+):
+    user_id, service_id = real_data
+    result: dict[str, object] = {}
+    deadlocks_before = count_deadlocks(engine)
+
+    session_a = Session(engine, expire_on_commit=False)
+    conn_b = engine.connect()
+    session_b = Session(bind=conn_b, expire_on_commit=False)
+    thread: threading.Thread | None = None
+    try:
+        pid_b = session_b.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        session_b.execute(text("SET LOCAL lock_timeout = '5s'"))
+
+        # A hace lo mismo que la app: toma el candado y deja la cita sin confirmar.
+        session_a.execute(
+            text("SELECT pg_advisory_xact_lock(:key)"), {"key": BOOKING_WRITE_LOCK_KEY}
+        )
+        session_a.add(new_booking(user_id, service_id))
+        session_a.flush()
+
+        def book_on_b() -> None:
+            try:
+                save_booking(session_b, new_booking(user_id, service_id))
+                result["outcome"] = "saved"
+            except SlotTakenError:
+                result["outcome"] = "taken"
+            except Exception as exc:  # cualquier otro fallo debe hacer fallar el test
+                result["outcome"] = repr(exc)
+
+        thread = threading.Thread(target=book_on_b, daemon=True)
+        thread.start()
+
+        # B espera el candado (antes de escribir su fila), no la fila de A.
+        assert wait_until_blocked_on_advisory_lock(engine, pid_b), (
+            f"B no esperó el candado de escritura: {result}"
+        )
+
+        started = time.monotonic()
+        session_a.commit()
+        thread.join(timeout=JOIN_TIMEOUT)
+        assert not thread.is_alive(), "B sigue bloqueado tras confirmar A"
+        assert result == {"outcome": "taken"}
+        assert time.monotonic() - started < 1  # rápido: sin esperar a ningún deadlock_timeout
+    finally:
+        session_a.rollback()
+        if thread is not None:
+            thread.join(timeout=JOIN_TIMEOUT)
+        session_a.close()
+        if thread is None or not thread.is_alive():
+            session_b.close()
+            conn_b.close()
+
+    assert count_deadlocks(engine) == deadlocks_before
