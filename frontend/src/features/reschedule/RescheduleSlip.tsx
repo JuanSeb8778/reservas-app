@@ -77,13 +77,13 @@ export function RescheduleSlip({
 }
 
 // Barra fija inferior (solo móvil), una vez elegida la hora. Es más alta que la de reservar
-// (dos líneas de texto y, a veces, avisos): reserva más scroll-padding.
+// (dos líneas de texto y, a veces, avisos); StickyActionBar mide su altura real.
 export function RescheduleBar({
   values,
   ...action
 }: ActionProps & { values: CorrectionValues & { afterTime: string } }) {
   return (
-    <StickyActionBar scrollPadding="10rem">
+    <StickyActionBar>
       <div className="grid w-full gap-2">
         {action.late && <p className="text-xs text-muted">{LATE_NOTE}</p>}
         <FormAlert message={action.error ? `No pudimos confirmar el cambio. ${action.error.message}` : null} />

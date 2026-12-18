@@ -237,7 +237,7 @@ function Reschedule({ bookingId }: { bookingId: number | null }) {
         {/* El relleno inferior deja sitio a la barra fija del móvil (más alta que la de reservar). */}
         <div
           className={`mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12 lg:pb-0 xl:gap-16 ${
-            chosen ? 'pb-44' : ''
+            chosen ? 'pb-[calc(var(--sticky-bar-height,11rem)+1rem)]' : ''
           }`}
         >
           {/* Mientras se envía, nada de lo elegido puede cambiar (inert: ni ratón ni teclado). */}
