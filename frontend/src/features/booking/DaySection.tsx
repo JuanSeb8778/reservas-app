@@ -17,12 +17,14 @@ export function DaySection({
   day,
   zone,
   headingRef,
+  currentDay,
   onSelect,
 }: {
   calendar: BookingCalendar | null
   day: string | null
   zone: ReturnType<typeof useZoneError>
   headingRef: RefObject<HTMLHeadingElement | null>
+  currentDay?: string // al reprogramar: el día de la cita
   onSelect: (day: string) => void
 }) {
   const targets = calendar && day ? weekPageTargets(day, calendar.openDays) : null
@@ -56,6 +58,7 @@ export function DaySection({
                   today={calendar.today}
                   lastDay={calendar.lastDay}
                   openWeekdays={calendar.openWeekdays}
+                  currentDay={currentDay}
                   previous={targets.previous}
                   next={targets.next}
                   onSelect={onSelect}

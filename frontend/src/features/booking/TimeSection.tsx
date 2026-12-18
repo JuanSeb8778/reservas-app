@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type ReactNode } from 'react'
 
 import { Button } from '../../components/Button'
 import { FormAlert } from '../../components/FormAlert'
@@ -26,6 +26,7 @@ export function TimeSection({
   selected,
   shiftBreaks,
   lost,
+  notice,
   nextOpenDay,
   onSelectTime,
   onSelectDay,
@@ -40,6 +41,7 @@ export function TimeSection({
   selected: string | null
   shiftBreaks: string[]
   lost: string | undefined // hora perdida que llega en el estado de navegación
+  notice?: ReactNode // aviso propio (al reprogramar); sustituye al de "hora perdida"
   nextOpenDay: string | undefined
   onSelectTime: (time: string) => void
   onSelectDay: (day: string) => void
@@ -55,11 +57,14 @@ export function TimeSection({
   // al h1) gracias a data-autofocus: así se oye por qué la hora ya no está.
   const autofocus = lost ? '' : undefined
 
+  // Al reprogramar, la hora de la propia cita se ve pero no cuenta como libre.
+  const others = shown.some((item) => item.current) ? 'otras ' : ''
+
   const status = !availability.data
     ? ''
     : items.length > 0
       ? `${items.length} ${items.length === 1 ? 'hora libre' : 'horas libres'} el ${formatDayLong(day)}.`
-      : `No quedan horas libres el ${formatDayLong(day)}.`
+      : `No quedan ${others}horas libres el ${formatDayLong(day)}.`
 
   return (
     <section aria-labelledby="time-heading" className="border-t border-line">
@@ -79,7 +84,8 @@ export function TimeSection({
             <span>Las horas están en la zona del negocio ({timezoneLabel(timezone)}).</span>
           </p>
         )}
-        {lost && lostShown && <Notice className="mb-4">Las {lost} ya no están libres. Elige otra hora.</Notice>}
+        {notice ??
+          (lost && lostShown && <Notice className="mb-4">Las {lost} ya no están libres. Elige otra hora.</Notice>)}
         {dayRejected && zone.error ? (
           <div className="grid justify-items-start gap-3">
             <FormAlert message={zone.error.message} />
@@ -101,9 +107,9 @@ export function TimeSection({
             skeleton={<SlotPickerSkeleton />}
           >
             {availability.data &&
-              (shown.length === 0 ? (
+              (!shown.some((item) => !item.current) ? (
                 <div className="grid justify-items-start gap-3">
-                  <p>No quedan horas libres el {formatDayShort(day)}.</p>
+                  <p>No quedan {others}horas libres el {formatDayShort(day)}.</p>
                   {nextOpenDay && (
                     <Button
                       variant="secondary"

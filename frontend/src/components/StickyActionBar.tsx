@@ -7,7 +7,15 @@ const FIXED_BAR = '(max-width: 63.99rem) and (min-height: 30.01rem)'
 
 // Barra de acción fija al borde inferior, solo en móvil (en escritorio la acción vive en la
 // ficha lateral). Respeta el área segura de los móviles con "notch" o barra de gestos.
-export function StickyActionBar({ children }: { children: ReactNode }) {
+// `scrollPadding`: alto que reserva el scroll-padding; una barra más alta (p. ej. con dos líneas de
+// texto) necesita más.
+export function StickyActionBar({
+  children,
+  scrollPadding = '7rem',
+}: {
+  children: ReactNode
+  scrollPadding?: string
+}) {
   // Sin scroll-padding, al tabular hacia un elemento que queda detrás de la barra el navegador
   // no lo desplazaría lo bastante y el foco quedaría oculto. scroll-padding debe ir en el
   // contenedor que se desplaza (el documento), no en la página; por eso se pone aquí y se quita
@@ -17,7 +25,7 @@ export function StickyActionBar({ children }: { children: ReactNode }) {
     const query = window.matchMedia(FIXED_BAR)
     const previous = root.style.scrollPaddingBottom
     const apply = () => {
-      root.style.scrollPaddingBottom = query.matches ? '7rem' : previous
+      root.style.scrollPaddingBottom = query.matches ? scrollPadding : previous
     }
     apply()
     query.addEventListener('change', apply)
@@ -28,7 +36,7 @@ export function StickyActionBar({ children }: { children: ReactNode }) {
       query.removeEventListener('change', apply)
       root.style.scrollPaddingBottom = previous
     }
-  }, [])
+  }, [scrollPadding])
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden [@media(max-height:30rem)]:static">

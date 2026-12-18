@@ -7,9 +7,9 @@ import { DANGER_ALERT } from '../../components/alertStyles'
 import { FOCUS_RING_OUTSET } from '../../components/sheetStyles'
 import { buttonClasses } from '../../components/buttonStyles'
 import type { CancelFlow, CancelNotice } from './useCancelFlow'
-import { CANCEL_CUTOFF_HOURS, cancelability, type BookingView } from './view'
+import { CHANGE_CUTOFF_HOURS, cancelability, type BookingView } from './view'
 
-const CUTOFF_TEXT = `Ya no se puede cancelar desde aquí: faltan menos de ${CANCEL_CUTOFF_HOURS} horas.`
+const CUTOFF_TEXT = `Ya no se puede cancelar desde aquí: faltan menos de ${CHANGE_CUTOFF_HOURS} horas.`
 
 // Lo que hay en el lugar del botón: "Cancelar cita", el aviso de que ya es tarde, o nada (la
 // cita está en curso). `layout` solo cambia el margen: la ficha lo pone en el pie, la fila bajo
@@ -119,7 +119,7 @@ export function CancelPanel({
       </p>
       <p id={hintId} className="mt-1 text-sm text-muted">
         La hora quedará libre para otras personas y no podrás recuperarla. Puedes cancelar hasta{' '}
-        {CANCEL_CUTOFF_HOURS} horas antes.
+        {CHANGE_CUTOFF_HOURS} horas antes.
       </p>
       {error && (
         <FormAlert className="mt-3" message={`No pudimos cancelar la cita. ${error.message}`} />

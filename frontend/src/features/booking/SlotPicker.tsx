@@ -13,6 +13,9 @@ const CHIP_FREE =
   'border-field bg-surface font-semibold not-has-[:checked]:hover:bg-paper has-[:checked]:border-2 has-[:checked]:border-tinta has-[:checked]:bg-highlight-soft has-[:checked]:font-bold has-[:checked]:shadow-[inset_0_-3px_0_var(--color-highlight)]'
 // Hora perdida por un 409: tachada y con borde discontinuo (nunca solo el color).
 const CHIP_TAKEN = 'border-dashed border-taken font-medium text-taken line-through'
+// Hora de la cita que se está moviendo: visible pero no elegible. No usa el estilo de "ocupada"
+// (tachada): no está ocupada, es la tuya.
+const CHIP_CURRENT = 'border-line bg-paper font-semibold text-ink'
 
 export function SlotPicker({
   groups,
@@ -50,12 +53,20 @@ export function SlotPicker({
                     <RadioChip
                       name="hora"
                       value={item.time}
-                      checked={!item.taken && item.time === selected}
-                      disabled={item.taken}
+                      checked={!item.taken && !item.current && item.time === selected}
+                      disabled={item.taken || item.current}
                       onChange={onSelect}
-                      className={`${CHIP} ${item.taken ? CHIP_TAKEN : CHIP_FREE}`}
+                      className={`${CHIP} ${item.taken ? CHIP_TAKEN : item.current ? CHIP_CURRENT : CHIP_FREE}`}
                     >
-                      {item.taken ? (
+                      {item.current ? (
+                        <>
+                          <span aria-hidden="true" className="flex flex-col items-center leading-tight">
+                            <span>{item.time}</span>
+                            <span className="text-[0.6875rem] font-semibold text-muted">Tu cita</span>
+                          </span>
+                          <span className="sr-only">{item.time}, la hora de tu cita</span>
+                        </>
+                      ) : item.taken ? (
                         <>
                           <span aria-hidden="true">{item.time}</span>
                           <span className="sr-only">{item.time}, ya no está libre</span>
