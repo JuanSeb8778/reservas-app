@@ -4,21 +4,38 @@ Solo los clientes reservan (un administrador gestiona el negocio, no reserva). L
 siempre a nombre del usuario de la sesión: el cliente nunca envía su propio id.
 """
 
+import datetime as dt
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
 
 from app.api.deps import ClientUser, DbSession, Now
 from app.api.errors import CodedError, CodedHTTPException, ErrorCode
+from app.api.routes.availability import to_availability_read
 from app.api.routes.services import NOT_FOUND
-from app.schemas.booking import BookingCreate, BookingRead, BookingScope, MyBookingRead
-from app.services.availability import DateOutOfRangeError, InvalidSlotError, SlotTakenError
+from app.schemas.availability import AvailabilityRead
+from app.schemas.booking import (
+    BookingCreate,
+    BookingRead,
+    BookingReschedule,
+    BookingScope,
+    MyBookingRead,
+)
+from app.services.availability import (
+    DateOutOfRangeError,
+    InvalidSlotError,
+    SlotTakenError,
+    get_day_availability,
+)
 from app.services.bookings import (
     BookingLimitError,
     CancellationClosedError,
+    RescheduleClosedError,
     cancel_booking,
     create_booking,
+    get_client_booking,
     list_client_bookings,
+    reschedule_booking,
 )
 from app.services.catalog import get_service
 
@@ -109,6 +126,85 @@ def cancel(
         raise CodedHTTPException(
             status.HTTP_409_CONFLICT, str(exc), ErrorCode.CANCELLATION_CLOSED
         ) from None
+    if booking is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, BOOKING_NOT_FOUND)
+    return MyBookingRead.model_validate(booking)
+
+
+@router.get(
+    "/{booking_id}/availability",
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "No autenticado o token inválido"},
+        status.HTTP_403_FORBIDDEN: {"description": "Solo para clientes"},
+        status.HTTP_404_NOT_FOUND: {"description": BOOKING_NOT_FOUND + " o no es del usuario"},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "Id o fecha inválidos, o fecha pasada o demasiado lejana"
+        },
+    },
+)
+def read_availability(
+    booking_id: Annotated[int, Path(ge=1, le=2_147_483_647)],
+    db: DbSession,
+    now: Now,
+    client: ClientUser,
+    # El parámetro se llama `date` en la URL; en Python, `day`, para no tapar el tipo `date`.
+    day: Annotated[dt.date, Query(alias="date", description="Día local del negocio (AAAA-MM-DD)")],
+) -> AvailabilityRead:
+    """Huecos para mover una cita propia: la cita no cuenta como ocupada y se usa su duración.
+
+    No comprueba el plazo ni el estado: eso lo decide `POST .../reschedule`.
+    """
+    booking = get_client_booking(db, booking_id, owner_id=client.id)
+    if booking is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, BOOKING_NOT_FOUND)
+    try:
+        availability = get_day_availability(
+            db,
+            # La duración guardada en la cita, no la actual del servicio (que pudo cambiar).
+            booking.ends_at - booking.starts_at,
+            day,
+            now=now,
+            ignore_booking_id=booking.id,
+        )
+    except DateOutOfRangeError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    return to_availability_read(day, booking.service_id, availability)
+
+
+@router.post(
+    "/{booking_id}/reschedule",
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "No autenticado o token inválido"},
+        status.HTTP_403_FORBIDDEN: {"description": "Solo para clientes"},
+        status.HTTP_404_NOT_FOUND: {"description": BOOKING_NOT_FOUND + " o no es del usuario"},
+        status.HTTP_409_CONFLICT: {
+            "model": CodedError,
+            "description": "Cancelada, ya empezó o faltan menos de 2 horas (code "
+            "reschedule_closed), o la nueva hora ya está reservada (code slot_taken)",
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "Datos inválidos, hora no disponible, o fecha pasada o demasiado lejana"
+        },
+    },
+)
+def reschedule(
+    booking_id: Annotated[int, Path(ge=1, le=2_147_483_647)],
+    data: BookingReschedule,
+    db: DbSession,
+    now: Now,
+    client: ClientUser,
+) -> MyBookingRead:
+    """Mueve una cita propia a otra hora. Pedir la hora que ya tiene responde 200 sin cambios."""
+    try:
+        booking = reschedule_booking(db, booking_id, data.starts_at, now=now, owner_id=client.id)
+    except (DateOutOfRangeError, InvalidSlotError) as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+    except RescheduleClosedError as exc:
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT, str(exc), ErrorCode.RESCHEDULE_CLOSED
+        ) from None
+    except SlotTakenError as exc:
+        raise CodedHTTPException(status.HTTP_409_CONFLICT, str(exc), ErrorCode.SLOT_TAKEN) from None
     if booking is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, BOOKING_NOT_FOUND)
     return MyBookingRead.model_validate(booking)

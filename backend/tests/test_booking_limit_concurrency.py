@@ -69,7 +69,7 @@ def test_la_segunda_reserva_del_mismo_cliente_espera_y_ve_el_tope(engine: Engine
     session_b = Session(bind=conn_b, expire_on_commit=False)
     thread: threading.Thread | None = None
     try:
-        pid_b = conn_b.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        pid_b = session_b.execute(text("SELECT pg_backend_pid()")).scalar_one()
         session_b.execute(text("SET LOCAL lock_timeout = '5s'"))
 
         # A pasa el control (2 citas < 3), toma el bloqueo del usuario e inserta la tercera sin
@@ -104,3 +104,8 @@ def test_la_segunda_reserva_del_mismo_cliente_espera_y_ve_el_tope(engine: Engine
         if thread is None or not thread.is_alive():
             session_b.close()
             conn_b.close()
+
+    # Lo guardado de verdad (sesión nueva): las 2 de antes y la de A; B no añadió ninguna.
+    with Session(engine) as session:
+        count = session.query(Booking).filter(Booking.client_id == user_id).count()
+    assert count == 3

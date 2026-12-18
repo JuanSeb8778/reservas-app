@@ -231,7 +231,7 @@ def test_un_solape_que_la_comprobacion_previa_no_vio_da_409(
     # Simula la carrera: find_slot cree que el hueco está libre y es la restricción de la base
     # de datos (error 23P01) la que lo impide. Se parchea donde se busca: en availability.
     make_booking(create_user("luis@example.com"), service, NINE)
-    monkeypatch.setattr("app.services.availability._confirmed_busy", lambda db, day: [])
+    monkeypatch.setattr("app.services.availability._confirmed_busy", lambda db, day, **kwargs: [])
 
     response = book(client, user, service.id, NINE_ISO)
 

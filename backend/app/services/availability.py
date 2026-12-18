@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, literal_column, select
 from sqlalchemy.orm import Session
 
-from app.models import Booking, BusinessHours, Service
+from app.models import Booking, BusinessHours
 from app.services.business_settings import get_business_settings
 
 # Cada cuánto puede empezar una cita, contando desde la apertura de cada tramo (9:00, 9:15…).
@@ -92,18 +92,33 @@ def compute_slots(
 
 
 def get_day_availability(
-    db: Session, service: Service, day: date, *, now: datetime
+    db: Session,
+    duration: timedelta,
+    day: date,
+    *,
+    now: datetime,
+    ignore_booking_id: int | None = None,
 ) -> DayAvailability:
-    """Horarios libres de `service` el día `day` (fecha local del negocio)."""
+    """Horarios libres para una cita de `duration` el día `day` (fecha local del negocio).
+
+    `ignore_booking_id` no cuenta esa cita como ocupada (para reprogramarla sobre sí misma)."""
     settings = get_business_settings(db)
     tz = ZoneInfo(settings.timezone)
     _check_day_in_range(day, now, tz)
-    slots = _day_slots(db, service, day, tz, now=now, busy=_confirmed_busy(db, day))
+    busy = _confirmed_busy(db, day, ignore_booking_id=ignore_booking_id)
+    slots = _day_slots(db, duration, day, tz, now=now, busy=busy)
     return DayAvailability(timezone=settings.timezone, slots=slots)
 
 
-def find_slot(db: Session, service: Service, starts_at: datetime, *, now: datetime) -> Interval:
-    """El hueco de `service` que empieza exactamente en `starts_at` (UTC), para reservarlo.
+def find_slot(
+    db: Session,
+    duration: timedelta,
+    starts_at: datetime,
+    *,
+    now: datetime,
+    ignore_booking_id: int | None = None,
+) -> Interval:
+    """El hueco de `duration` que empieza exactamente en `starts_at` (UTC), para reservarlo.
 
     - InvalidSlotError: no es un inicio válido (fuera de la cuadrícula de 15 min, de horario,
       una hora que no existe por el cambio de hora, o que ya pasó).
@@ -112,7 +127,7 @@ def find_slot(db: Session, service: Service, starts_at: datetime, *, now: dateti
     Se hace en dos pasadas (primero sin citas, luego con ellas) para que un hueco ya reservado
     dé 409 (conflicto) y no 422 (petición inválida): son errores distintos para el cliente.
     Esto es solo un aviso temprano; quien garantiza que no haya dos citas solapadas es la
-    restricción de exclusión de la base de datos (ver `save_booking`).
+    restricción de exclusión de la base de datos (ver `_commit_or_slot_taken`).
     """
     tz = ZoneInfo(get_business_settings(db).timezone)
     try:
@@ -124,11 +139,12 @@ def find_slot(db: Session, service: Service, starts_at: datetime, *, now: dateti
         raise DateOutOfRangeError(_PAST_MESSAGE if starts_at < now else _TOO_FAR_MESSAGE) from None
     _check_day_in_range(day, now, tz)
 
-    candidates = _day_slots(db, service, day, tz, now=now, busy=[])
+    candidates = _day_slots(db, duration, day, tz, now=now, busy=[])
     slot = next((s for s in candidates if s.start == starts_at), None)
     if slot is None:
-        raise InvalidSlotError("Esa hora no está disponible para este servicio.")
-    if _overlaps(slot.start, slot.end, _confirmed_busy(db, day)):
+        raise InvalidSlotError("Esa hora no está disponible. Elige otra.")
+    busy = _confirmed_busy(db, day, ignore_booking_id=ignore_booking_id)
+    if _overlaps(slot.start, slot.end, busy):
         raise SlotTakenError("Esa hora ya está reservada. Elige otra.")
     return slot
 
@@ -147,7 +163,7 @@ def _check_day_in_range(day: date, now: datetime, tz: ZoneInfo) -> None:
 
 def _day_slots(
     db: Session,
-    service: Service,
+    duration: timedelta,
     day: date,
     tz: ZoneInfo,
     *,
@@ -163,14 +179,18 @@ def _day_slots(
         day=day,
         tz=tz,
         ranges=[(row.opens_at, row.closes_at) for row in hours],
-        duration=timedelta(minutes=service.duration_minutes),
+        duration=duration,
         busy=busy,
         now=now,
     )
 
 
-def _confirmed_busy(db: Session, day: date) -> list[Interval]:
+def _confirmed_busy(
+    db: Session, day: date, *, ignore_booking_id: int | None = None
+) -> list[Interval]:
     """Citas confirmadas que pueden tocar `day` (fecha local del negocio).
+
+    `ignore_booking_id` excluye esa cita (la que se está moviendo no choca consigo misma).
 
     La ventana es el día en UTC con un día de margen por cada lado: así no hace falta calcular
     la medianoche local (que en algunos cambios de hora ni existe) y `compute_slots` descarta
@@ -178,15 +198,16 @@ def _confirmed_busy(db: Session, day: date) -> list[Interval]:
     """
     midnight = datetime.combine(day, time(), tzinfo=UTC)
     low, high = midnight - timedelta(days=1), midnight + timedelta(days=2)
-    rows = db.execute(
-        select(Booking.starts_at, Booking.ends_at).where(
-            # El estado va como literal SQL y no como parámetro: el índice de la restricción
-            # es parcial (WHERE status = 'confirmed') y Postgres solo lo usa si ve ese valor
-            # en la consulta; con un parámetro, un plan genérico preparado no podría.
-            Booking.status == literal_column("'confirmed'"),
-            func.tstzrange(Booking.starts_at, Booking.ends_at).op("&&")(func.tstzrange(low, high)),
-        )
-    ).all()
+    query = select(Booking.starts_at, Booking.ends_at).where(
+        # El estado va como literal SQL y no como parámetro: el índice de la restricción
+        # es parcial (WHERE status = 'confirmed') y Postgres solo lo usa si ve ese valor
+        # en la consulta; con un parámetro, un plan genérico preparado no podría.
+        Booking.status == literal_column("'confirmed'"),
+        func.tstzrange(Booking.starts_at, Booking.ends_at).op("&&")(func.tstzrange(low, high)),
+    )
+    if ignore_booking_id is not None:
+        query = query.where(Booking.id != ignore_booking_id)
+    rows = db.execute(query).all()
     return [Interval(row.starts_at, row.ends_at) for row in rows]
 
 
