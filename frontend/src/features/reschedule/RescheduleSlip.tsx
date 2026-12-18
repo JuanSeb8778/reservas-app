@@ -3,10 +3,10 @@ import { FormAlert } from '../../components/FormAlert'
 import { StickyActionBar } from '../../components/StickyActionBar'
 import { SHEET_HEADING } from '../../components/sheetStyles'
 import { SlipRow } from '../booking/BookingSlip'
-import type { BookingView } from '../my-bookings/view'
+import { CHANGE_CUTOFF_HOURS, type BookingView } from '../my-bookings/view'
 import { CorrectionRows, CorrectionSummary, type CorrectionValues } from './Correction'
 
-export const LATE_NOTE = 'Con esta hora ya no podrás cancelarla ni reprogramarla: faltará menos de 2 horas.'
+export const LATE_NOTE = `Con esta hora ya no podrás cancelarla ni reprogramarla: faltarán menos de ${CHANGE_CUTOFF_HOURS} horas.`
 // Descripción accesible del botón: un único elemento (sr-only) que usan la ficha y la barra.
 export const SUMMARY_ID = 'reschedule-summary'
 

@@ -5,7 +5,8 @@ import { capitalize } from '../business/format'
 import { PICKER_PATH } from '../booking/params'
 import { SlipRow } from '../booking/BookingSlip'
 import { formatDeviceClock } from '../booking/format'
-import { BookingActions, CancelPanel } from './CancelBooking'
+import { BookingActions } from './BookingActions'
+import { CancelPanel } from './CancelBooking'
 import { JustBooked } from './JustBooked'
 import type { CancelFlow } from './useCancelFlow'
 import { API_LIMIT, UPCOMING_CAP, slipTiming, type BookingView } from './view'
@@ -202,9 +203,10 @@ function CompactRow({
         </p>
         {tag && <JustBooked className="mt-1" label={tag} />}
       </div>
-      {/* Las acciones ocupan todo el ancho en móvil (dos enlaces no caben en la columna estrecha). */}
+      {/* Las acciones ocupan todo el ancho en móvil (dos enlaces no caben en la columna estrecha).
+          [&>p]: si solo hay un texto (plazo vencido), el mismo aire por debajo que por encima. */}
       {cancel.openId !== view.id && (
-        <div className="col-span-2 sm:col-span-1 sm:col-start-2">
+        <div className="col-span-2 [&>p]:pb-2 sm:col-span-1 sm:col-start-2">
           <BookingActions view={view} flow={cancel} now={now} />
         </div>
       )}
