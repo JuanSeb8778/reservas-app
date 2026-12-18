@@ -38,6 +38,12 @@ vista y nada genérica. Los tokens viven en `frontend/src/index.css` (`@theme` d
 
 - **Resaltador con moderación:** como mucho una palabra del título y un elemento por pantalla
   (utilidad `marker`). Si todo está resaltado, nada lo está.
+- **El renglón corregido:** al cambiar un dato ya guardado (reprogramar una cita) se imita la
+  corrección en una agenda de papel: el valor viejo se tacha con tinta (`line-through decoration-2
+  decoration-tinta`, `text-sm text-muted`, con la etiqueta visible "Antes") y el nuevo se escribe debajo
+  (`font-semibold text-ink`). Solo se tacha lo que cambia (mismo día: el día queda intacto). No usa el
+  token `taken` (significa "hora ocupada") ni el resaltador. Lo comparten la ficha de escritorio y la
+  barra del móvil (`features/reschedule/Correction.tsx`).
 - **Nada de looks genéricos:** sin degradados morados, sin emojis como iconos, sin sombra y
   `rounded-lg` en todo. Las tarjetas solo donde un elemento necesita separarse.
 - **Skeletons en toda carga**, con la forma real del contenido. Aparecen tras ~200 ms
