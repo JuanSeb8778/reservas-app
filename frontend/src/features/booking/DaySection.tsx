@@ -18,6 +18,7 @@ export function DaySection({
   zone,
   headingRef,
   currentDay,
+  label = 'Día',
   onSelect,
 }: {
   calendar: BookingCalendar | null
@@ -25,6 +26,7 @@ export function DaySection({
   zone: ReturnType<typeof useZoneError>
   headingRef: RefObject<HTMLHeadingElement | null>
   currentDay?: string // al reprogramar: el día de la cita
+  label?: string // título de la hoja y del grupo (al reprogramar: "Nuevo día")
   onSelect: (day: string) => void
 }) {
   const targets = calendar && day ? weekPageTargets(day, calendar.openDays) : null
@@ -37,7 +39,7 @@ export function DaySection({
         tabIndex={-1}
         className={`${SHEET_HEADING} px-5 pt-5 sm:px-8 sm:pt-6`}
       >
-        Día
+        {label}
       </h2>
       <div className="px-1 pt-3 pb-5 sm:px-8">
         {zone.error ? (
@@ -59,6 +61,7 @@ export function DaySection({
                   lastDay={calendar.lastDay}
                   openWeekdays={calendar.openWeekdays}
                   currentDay={currentDay}
+                  label={label}
                   previous={targets.previous}
                   next={targets.next}
                   onSelect={onSelect}

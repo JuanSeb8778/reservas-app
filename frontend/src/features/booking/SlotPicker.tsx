@@ -21,16 +21,18 @@ export function SlotPicker({
   groups,
   selected,
   shiftBreaks,
+  label = 'Hora',
   onSelect,
 }: {
   groups: SlotGroup[]
   shiftBreaks: string[] // horas en que empieza un tramo tras la pausa de un horario partido
   selected: string | null
+  label?: string // nombre del grupo para lectores de pantalla
   onSelect: (time: string) => void
 }) {
   return (
     <fieldset className="min-w-0">
-      <legend className="sr-only">Hora</legend>
+      <legend className="sr-only">{label}</legend>
       <div className="grid gap-5">
         {groups.map((group) => (
           <div key={group.key} role="group" aria-labelledby={`part-${group.key}`}>

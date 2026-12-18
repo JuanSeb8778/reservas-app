@@ -253,6 +253,7 @@ function Reschedule({ bookingId }: { bookingId: number | null }) {
               zone={calendarZone}
               headingRef={dayHeading}
               currentDay={view.day}
+              label="Nuevo día"
               onSelect={(next) => {
                 setRejection(null)
                 update({ day: next, time: null })
@@ -269,6 +270,7 @@ function Reschedule({ bookingId }: { bookingId: number | null }) {
               shiftBreaks={splitShiftStarts(hours.data?.ranges, day)}
               lost={undefined}
               notice={notice}
+              label="Nueva hora"
               nextOpenDay={calendar.openDays.find((candidate) => candidate > day)}
               onSelectTime={(next) => {
                 setRejection((previous) => (previous ? { ...previous, notice: false } : null))

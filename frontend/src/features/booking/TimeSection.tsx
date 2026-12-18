@@ -27,6 +27,7 @@ export function TimeSection({
   shiftBreaks,
   lost,
   notice,
+  label = 'Hora',
   nextOpenDay,
   onSelectTime,
   onSelectDay,
@@ -41,6 +42,7 @@ export function TimeSection({
   selected: string | null
   shiftBreaks: string[]
   lost: string | undefined // hora perdida que llega en el estado de navegación
+  label?: string // título de la hoja y del grupo (al reprogramar: "Nueva hora")
   notice?: ReactNode // aviso propio (al reprogramar); sustituye al de "hora perdida"
   nextOpenDay: string | undefined
   onSelectTime: (time: string) => void
@@ -75,7 +77,7 @@ export function TimeSection({
         data-autofocus={autofocus}
         className={`${SHEET_HEADING} px-5 pt-5 sm:px-8 sm:pt-6`}
       >
-        Hora
+        {label}
       </h2>
       <div className="px-5 pt-3 pb-5 sm:px-8">
         {deviceClockDiffers(timezone, new Date(`${day}T12:00:00Z`)) && (
@@ -128,6 +130,7 @@ export function TimeSection({
                   groups={groupByPartOfDay(shown)}
                   selected={selected}
                   shiftBreaks={shiftBreaks}
+                  label={label}
                   onSelect={onSelectTime}
                 />
               ))}
