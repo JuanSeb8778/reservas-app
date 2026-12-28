@@ -135,8 +135,17 @@ Limitaciones conocidas y pendientes (decididas al implementar la autenticación)
       (`FOR NO KEY UPDATE`) para que dos reservas a la vez no se lo salten. Los 409 llevan un
       `code` (`slot_taken`, `booking_limit_reached`, `cancellation_closed`). Interfaz:
       confirmación en el mismo sitio de la cita, sin ventana modal
-- [ ] Reprogramar citas (cliente), con las mismas reglas que cancelar; bloquear primero la fila
-      del usuario y después la de la cita
+- [ ] Reprogramar citas (cliente), con las mismas reglas que cancelar (hasta 2 h antes de la hora
+      actual). Se mueve la misma cita (UPDATE): conserva id, precio y duración aunque el servicio
+      haya cambiado o esté archivado. Solo se bloquea la fila de la cita: mover no cambia cuántas
+      citas por venir tiene el cliente, así que no hace falta el tope ni bloquear al usuario.
+      Pedir la misma hora responde 200 sin cambios (un reintento nunca falla)
+  - [x] API: `POST /api/bookings/{id}/reschedule` (409 `reschedule_closed` / `slot_taken`) y
+        `GET /api/bookings/{id}/availability`, solo para su dueño, que no cuenta la propia cita
+        como ocupada. Las escrituras de citas se turnan con un candado de Postgres
+        (`pg_advisory_xact_lock`): sin él, dos peticiones a la misma hora se interbloqueaban en la
+        restricción de exclusión (antes, un 500)
+  - [ ] Interfaz: `/mis-citas/:id/reprogramar`, sin paso extra de confirmación
 - [ ] Cancelar citas desde el admin, guardando quién canceló (`cancelled_by`)
 - [ ] Bloqueos de horario (vacaciones, festivos)
 - [ ] Correos de confirmación y cancelación (Resend o similar), enviados en segundo plano

@@ -20,6 +20,8 @@ from tests.test_booking_concurrency import JOIN_TIMEOUT, wait_until_blocked
 
 NOW = datetime(2030, 1, 1, 12, 0, tzinfo=UTC)
 START = datetime(2030, 2, 1, 14, 0, tzinfo=UTC)
+# La hora de B es distinta a propósito: así `cancelled_at == NOW` prueba que B no tocó la de A.
+NOW_B = NOW + timedelta(minutes=1)
 
 
 @pytest.fixture
@@ -64,7 +66,7 @@ def test_la_segunda_cancelacion_espera_y_es_idempotente(engine: Engine, real_dat
     session_b = Session(bind=conn_b, expire_on_commit=False)
     thread: threading.Thread | None = None
     try:
-        pid_b = conn_b.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        pid_b = session_b.execute(text("SELECT pg_backend_pid()")).scalar_one()
         session_b.execute(text("SET LOCAL lock_timeout = '5s'"))
 
         # A bloquea la cita y la cancela, pero todavía no confirma.
@@ -77,7 +79,7 @@ def test_la_segunda_cancelacion_espera_y_es_idempotente(engine: Engine, real_dat
 
         def cancel_on_b() -> None:
             try:
-                booking = cancel_booking(session_b, booking_id, now=NOW, owner_id=user_id)
+                booking = cancel_booking(session_b, booking_id, now=NOW_B, owner_id=user_id)
                 assert booking is not None
                 result["outcome"] = (booking.status, booking.cancelled_at, booking.service.name)
             except Exception as exc:  # cualquier otro fallo debe hacer fallar el test
@@ -103,3 +105,9 @@ def test_la_segunda_cancelacion_espera_y_es_idempotente(engine: Engine, real_dat
         if thread is None or not thread.is_alive():
             session_b.close()
             conn_b.close()
+
+    # Lo guardado de verdad (sesión nueva): la cancelación de A, intacta tras la de B.
+    with Session(engine) as session:
+        stored = session.get_one(Booking, booking_id)
+    assert stored.status == BookingStatus.CANCELLED
+    assert stored.cancelled_at == NOW
