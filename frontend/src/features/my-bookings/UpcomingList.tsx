@@ -5,7 +5,8 @@ import { capitalize } from '../business/format'
 import { PICKER_PATH } from '../booking/params'
 import { SlipRow } from '../booking/BookingSlip'
 import { formatDeviceClock } from '../booking/format'
-import { CancelAction, CancelPanel } from './CancelBooking'
+import { BookingActions } from './BookingActions'
+import { CancelPanel } from './CancelBooking'
 import { JustBooked } from './JustBooked'
 import type { CancelFlow } from './useCancelFlow'
 import { API_LIMIT, UPCOMING_CAP, slipTiming, type BookingView } from './view'
@@ -20,6 +21,7 @@ export function UpcomingList({
   inProgress,
   showDeviceClock,
   justBooked,
+  rescheduled,
   cancel,
   now,
 }: {
@@ -28,6 +30,7 @@ export function UpcomingList({
   inProgress: boolean
   showDeviceClock: boolean
   justBooked?: number
+  rescheduled?: number
   cancel: CancelFlow
   now: Date
 }) {
@@ -40,7 +43,7 @@ export function UpcomingList({
             view={next}
             timing={slipTiming(daysToNext, inProgress)}
             showDeviceClock={showDeviceClock}
-            isJustBooked={next.id === justBooked}
+            tag={tagOf(next.id, justBooked, rescheduled)}
             cancel={cancel}
             now={now}
           />
@@ -49,7 +52,7 @@ export function UpcomingList({
           <CompactRow
             key={view.id}
             view={view}
-            isJustBooked={view.id === justBooked}
+            tag={tagOf(view.id, justBooked, rescheduled)}
             cancel={cancel}
             now={now}
           />
@@ -74,18 +77,25 @@ export function UpcomingList({
   )
 }
 
+// Marca de la cita recién creada o recién movida.
+function tagOf(id: number, justBooked?: number, rescheduled?: number) {
+  if (id === justBooked) return 'Recién apartada'
+  if (id === rescheduled) return 'Recién reprogramada'
+  return null
+}
+
 function NextSlip({
   view,
   timing,
   showDeviceClock,
-  isJustBooked,
+  tag,
   cancel,
   now,
 }: {
   view: BookingView
   timing: string | null
   showDeviceClock: boolean
-  isJustBooked: boolean
+  tag: string | null
   cancel: CancelFlow
   now: Date
 }) {
@@ -96,12 +106,12 @@ function NextSlip({
       <h3 id={`booking-${view.id}-title`} className="sr-only">
         Próxima cita
       </h3>
-      {(timing || isJustBooked) && (
+      {(timing || tag) && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           {timing && (
             <p className="font-sans text-sm font-bold tracking-[0.08em] text-ink uppercase">{timing}</p>
           )}
-          {isJustBooked && <JustBooked />}
+          {tag && <JustBooked label={tag} />}
         </div>
       )}
       <dl className="mt-1">
@@ -146,7 +156,7 @@ function NextSlip({
       ) : (
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-3">
           <p className="text-sm text-muted">Apartada el {view.bookedOn}</p>
-          <CancelAction view={view} flow={cancel} now={now} layout="slip" />
+          <BookingActions view={view} flow={cancel} now={now} />
         </div>
       )}
     </article>
@@ -155,17 +165,17 @@ function NextSlip({
 
 function CompactRow({
   view,
-  isJustBooked,
+  tag,
   cancel,
   now,
 }: {
   view: BookingView
-  isJustBooked: boolean
+  tag: string | null
   cancel: CancelFlow
   now: Date
 }) {
   return (
-    <li className={`${PAD} grid grid-cols-[3.5rem_minmax(0,1fr)] items-start gap-4 border-t border-line py-4`}>
+    <li className={`${PAD} grid grid-cols-[3.5rem_minmax(0,1fr)] items-start gap-x-4 gap-y-1 border-t border-line pt-4 pb-2`}>
       {/* Hoja de calendario decorativa: el texto completo va para lectores de pantalla. */}
       <div
         aria-hidden="true"
@@ -191,9 +201,15 @@ function CompactRow({
             {view.durationSpoken}, {view.priceSpoken}
           </span>
         </p>
-        {isJustBooked && <JustBooked className="mt-1" />}
-        {cancel.openId !== view.id && <CancelAction view={view} flow={cancel} now={now} layout="row" />}
+        {tag && <JustBooked className="mt-1" label={tag} />}
       </div>
+      {/* Las acciones ocupan todo el ancho en móvil (dos enlaces no caben en la columna estrecha).
+          [&>p]: si solo hay un texto (plazo vencido), el mismo aire por debajo que por encima. */}
+      {cancel.openId !== view.id && (
+        <div className="col-span-2 [&>p]:pb-2 sm:col-span-1 sm:col-start-2">
+          <BookingActions view={view} flow={cancel} now={now} />
+        </div>
+      )}
       {cancel.openId === view.id && <CancelPanel view={view} flow={cancel} layout="row" />}
     </li>
   )

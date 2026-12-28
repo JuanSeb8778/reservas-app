@@ -18,10 +18,10 @@ import { HistoryLedger } from '../features/my-bookings/HistoryLedger'
 import { Lead, TimezoneNote } from '../features/my-bookings/Lead'
 import { HistorySkeleton, LeadSkeleton, UpcomingSkeleton } from '../features/my-bookings/Skeletons'
 import { UpcomingList } from '../features/my-bookings/UpcomingList'
-import { useCancelFlow } from '../features/my-bookings/useCancelFlow'
+import { type CancelNotice, useCancelFlow } from '../features/my-bookings/useCancelFlow'
 import { useMyBookings } from '../features/my-bookings/useMyBookings'
 import { firstName, isInProgress, toView } from '../features/my-bookings/view'
-import { getJustBooked } from '../lib/navigationState'
+import { getJustBooked, getRescheduled } from '../lib/navigationState'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { useZoneError } from '../lib/useZoneError'
 
@@ -57,8 +57,10 @@ function ClientBookings({ name }: { name: string }) {
   // adelante. Se recuerda el id para esta visita y se borra del historial: al volver más tarde
   // ya no aparece.
   const [justBooked] = useState(() => getJustBooked(location.state))
+  // Igual con "Recién reprogramada" y su aviso (viene de la pantalla de reprogramar).
+  const [rescheduled] = useState(() => getRescheduled(location.state))
   useEffect(() => {
-    if (getJustBooked(location.state) !== undefined) {
+    if (getJustBooked(location.state) !== undefined || getRescheduled(location.state) !== undefined) {
       void navigate(location.pathname, { replace: true, state: null })
     }
   }, [location.state, location.pathname, navigate])
@@ -118,9 +120,24 @@ function ClientBookings({ name }: { name: string }) {
   const daysToNext = next && timezone ? daysBetween(todayInTimezone(timezone, now), next.day) : 0
   const showClock = timezone ? deviceClockDiffers(timezone, next ? new Date(next.startsAt) : now) : false
   const hasAny = upcomingViews.length + pastViews.length > 0
+  // Solo si la cita sigue entre las próximas (si se canceló mientras tanto, el aviso mentiría).
+  const rescheduledNotice: CancelNotice | null =
+    rescheduled && upcoming.data?.some((booking) => booking.id === rescheduled.id)
+      ? {
+          kind: 'success',
+          text: `Listo. Tu cita pasó del ${rescheduled.from} al ${rescheduled.to}.`,
+        }
+      : null
+
+  // El aviso de una cancelación manda sobre el de haber reprogramado.
+  const notice = cancel.notice ?? rescheduledNotice
 
   return (
     <Page className="max-w-6xl">
+      {/* Layout lleva el foco al h1 al llegar. Con el aviso de reprogramar la página aún cargando, el
+          aviso aparecerá después y tomará el foco él mismo: este marcador (no enfocable) le quita el
+          destino a Layout para que el foco se mueva una sola vez. */}
+      {rescheduled && !ready && <span data-autofocus />}
       <h1 ref={heading} tabIndex={-1} className="text-[1.875rem] leading-[1.1] font-bold sm:text-4xl">
         Mis citas
       </h1>
@@ -178,9 +195,10 @@ function ClientBookings({ name }: { name: string }) {
                   <h2 id="upcoming-heading" className={`${SHEET_HEADING} px-5 pt-5 sm:px-8 sm:pt-6`}>
                     Próximas
                   </h2>
-                  {cancel.notice && (
+                  {notice && (
                     <div className="px-5 pt-3 pb-2 sm:px-8">
-                      <CancelNoticeBanner notice={cancel.notice} />
+                      {/* key: cada aviso nuevo es otra instancia, que toma el foco al montarse. */}
+                      <CancelNoticeBanner key={notice.text} notice={notice} landing={!cancel.notice} />
                     </div>
                   )}
                   {upcomingViews.length > 0 ? (
@@ -190,6 +208,7 @@ function ClientBookings({ name }: { name: string }) {
                       inProgress={inProgress}
                       showDeviceClock={showClock}
                       justBooked={justBooked}
+                      rescheduled={rescheduled?.id}
                       cancel={cancel}
                       now={now}
                     />

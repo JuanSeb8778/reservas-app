@@ -12,6 +12,7 @@ import { LoginPage } from './pages/LoginPage'
 import { MyBookingsPage } from './pages/MyBookingsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { RegisterPage } from './pages/RegisterPage'
+import { RescheduleBookingPage } from './pages/RescheduleBookingPage'
 import { ServicesPage } from './pages/ServicesPage'
 
 export const router = createBrowserRouter([
@@ -34,6 +35,7 @@ export const router = createBrowserRouter([
         element: <RequireAuth />,
         children: [
           { path: '/mis-citas', element: <MyBookingsPage /> },
+          { path: '/mis-citas/:bookingId/reprogramar', element: <RescheduleBookingPage /> },
           {
             // Solo para el administrador del negocio.
             element: <RequireAdmin />,

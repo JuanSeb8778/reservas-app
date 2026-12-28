@@ -13,6 +13,8 @@ export function DayStrip({
   today,
   lastDay,
   openWeekdays,
+  currentDay,
+  label = 'Día',
   previous,
   next,
   onSelect,
@@ -21,6 +23,8 @@ export function DayStrip({
   today: string
   lastDay: string // último día reservable (hoy + 60)
   openWeekdays: ReadonlySet<number>
+  currentDay?: string // día de la cita que se está moviendo: lleva la etiqueta "Cita"
+  label?: string // nombre del grupo para lectores de pantalla
   previous: string | null // día al que salta "Semana anterior" (null: no hay)
   next: string | null
   onSelect: (day: string) => void
@@ -54,7 +58,7 @@ export function DayStrip({
       </div>
 
       <fieldset className="mt-3 min-w-0">
-        <legend className="sr-only">Día</legend>
+        <legend className="sr-only">{label}</legend>
         <div className="grid grid-cols-7 gap-px min-[22.5rem]:gap-0.5 sm:gap-2">
           {weekDays(selected).map((day) => {
             if (day < today || day > lastDay) {
@@ -66,6 +70,7 @@ export function DayStrip({
                 key={day}
                 day={day}
                 isToday={day === today}
+                isCurrent={day === currentDay}
                 closed={!openWeekdays.has(weekdayOf(day))}
                 checked={day === selected}
                 onSelect={onSelect}
@@ -81,12 +86,14 @@ export function DayStrip({
 function DayCell({
   day,
   isToday,
+  isCurrent,
   closed,
   checked,
   onSelect,
 }: {
   day: string
   isToday: boolean
+  isCurrent: boolean
   closed: boolean
   checked: boolean
   onSelect: (day: string) => void
@@ -108,6 +115,7 @@ function DayCell({
       <span className="sr-only">
         {formatDayLong(day)}
         {isToday ? ', hoy' : ''}
+        {isCurrent ? ', día de tu cita' : ''}
         {closed ? ', cerrado' : ''}
       </span>
       <span aria-hidden="true" className="flex flex-col items-center">
@@ -118,7 +126,7 @@ function DayCell({
           </span>
         </span>
         {/* Altura fija: así los números quedan alineados con o sin la etiqueta "Hoy". */}
-        <span className="h-4 text-xs leading-4 font-semibold">{isToday ? 'Hoy' : ''}</span>
+        <span className="h-4 text-xs leading-4 font-semibold">{isToday ? 'Hoy' : isCurrent ? 'Cita' : ''}</span>
       </span>
     </RadioChip>
   )

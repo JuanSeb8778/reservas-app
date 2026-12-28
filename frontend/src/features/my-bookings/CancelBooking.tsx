@@ -7,74 +7,7 @@ import { DANGER_ALERT } from '../../components/alertStyles'
 import { FOCUS_RING_OUTSET } from '../../components/sheetStyles'
 import { buttonClasses } from '../../components/buttonStyles'
 import type { CancelFlow, CancelNotice } from './useCancelFlow'
-import { CANCEL_CUTOFF_HOURS, cancelability, type BookingView } from './view'
-
-const CUTOFF_TEXT = `Ya no se puede cancelar desde aquí: faltan menos de ${CANCEL_CUTOFF_HOURS} horas.`
-
-// Lo que hay en el lugar del botón: "Cancelar cita", el aviso de que ya es tarde, o nada (la
-// cita está en curso). `layout` solo cambia el margen: la ficha lo pone en el pie, la fila bajo
-// el precio.
-export function CancelAction({
-  view,
-  flow,
-  now,
-  layout,
-}: {
-  view: BookingView
-  flow: CancelFlow
-  now: Date
-  layout: 'slip' | 'row'
-}) {
-  const trigger = useRef<HTMLButtonElement>(null)
-  const closedNote = useRef<HTMLParagraphElement>(null)
-  const { focusTriggerId, clearFocusTrigger, closedId } = flow
-  const closedHere = closedId === view.id
-  const margin = layout === 'row' ? 'mt-1' : ''
-
-  // Tras cerrar el panel el botón vuelve a existir: el foco regresa a él.
-  useEffect(() => {
-    if (focusTriggerId === view.id) {
-      trigger.current?.focus()
-      clearFocusTrigger()
-    }
-  }, [focusTriggerId, view.id, clearFocusTrigger])
-
-  // El servidor rechazó por el plazo: el aviso ocupa el lugar del botón y recibe el foco.
-  useEffect(() => {
-    if (closedHere) closedNote.current?.focus()
-  }, [closedHere])
-
-  if (closedHere) {
-    return (
-      <p
-        ref={closedNote}
-        tabIndex={-1}
-        className={`${DANGER_ALERT} ${FOCUS_RING_OUTSET} ${margin}`}
-      >
-        <AlertIcon className="mt-0.5 size-4 shrink-0 text-danger" />
-        <span>{CUTOFF_TEXT}</span>
-      </p>
-    )
-  }
-
-  const state = cancelability(view, now)
-  if (state === 'started') return null
-  if (state === 'too-late') return <p className={`text-sm text-muted ${margin}`}>{CUTOFF_TEXT}</p>
-
-  return (
-    <button
-      ref={trigger}
-      id={`cancel-${view.id}-trigger`}
-      type="button"
-      // aria-disabled (no disabled) mientras otra cita se cancela: sin clics que no hacen nada.
-      aria-disabled={flow.pending || undefined}
-      onClick={() => flow.open(view)}
-      className={`inline-flex min-h-11 cursor-pointer items-center aria-disabled:cursor-progress aria-disabled:opacity-50 font-semibold text-ink underline decoration-2 underline-offset-4 hover:text-tinta ${margin}`}
-    >
-      Cancelar cita<span className="sr-only"> del {view.dayLong} a las {view.start}</span>
-    </button>
-  )
-}
+import { CHANGE_CUTOFF_HOURS, type BookingView } from './view'
 
 // Confirmación en el mismo sitio (sin diálogo ni ruta): sustituye al pie de la ficha o ocupa las
 // dos columnas de la fila. Al abrirse, el foco pasa a la pregunta.
@@ -119,7 +52,7 @@ export function CancelPanel({
       </p>
       <p id={hintId} className="mt-1 text-sm text-muted">
         La hora quedará libre para otras personas y no podrás recuperarla. Puedes cancelar hasta{' '}
-        {CANCEL_CUTOFF_HOURS} horas antes.
+        {CHANGE_CUTOFF_HOURS} horas antes.
       </p>
       {error && (
         <FormAlert className="mt-3" message={`No pudimos cancelar la cita. ${error.message}`} />
@@ -155,7 +88,9 @@ export function CancelPanel({
 
 // Resultado de una cancelación, bajo el título de "Próximas". Recibe el foco al aparecer (la cita
 // que lo tenía ya no existe) y por eso no lleva role: el foco ya lo anuncia, y con role se leería dos veces.
-export function CancelNoticeBanner({ notice }: { notice: CancelNotice }) {
+// `landing`: el aviso es lo primero que debe oírse al llegar a la página (viene de reprogramar). Layout
+// mueve el foco al h1 en cada cambio de ruta, salvo que algo lleve data-autofocus.
+export function CancelNoticeBanner({ notice, landing = false }: { notice: CancelNotice; landing?: boolean }) {
   const ref = useRef<HTMLParagraphElement>(null)
   useEffect(() => ref.current?.focus(), [])
   const ok = notice.kind === 'success'
@@ -163,6 +98,7 @@ export function CancelNoticeBanner({ notice }: { notice: CancelNotice }) {
     <p
       ref={ref}
       tabIndex={-1}
+      data-autofocus={landing ? '' : undefined}
       className={`${FOCUS_RING_OUTSET} ${
         ok
           ? 'flex items-start gap-2.5 rounded-control border-l-4 border-tinta bg-paper px-3.5 py-3 text-sm text-ink'

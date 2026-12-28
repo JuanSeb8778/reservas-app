@@ -230,6 +230,7 @@ export function splitShiftStarts(ranges: BusinessHoursRange[] | undefined, day: 
 export type SlotItem = {
   time: string // "10:30" en la zona del negocio
   taken?: boolean // hora que se perdió por un 409: se muestra tachada y no se puede elegir
+  current?: boolean // la hora de la cita que se está moviendo: se ve, pero no se puede elegir
 }
 
 export type PartOfDay = 'morning' | 'afternoon' | 'evening'

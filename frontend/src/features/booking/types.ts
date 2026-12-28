@@ -49,3 +49,8 @@ export type BookingInput = {
   service_id: number
   starts_at: string
 }
+
+// RescheduleInput (BookingReschedule): la nueva hora de inicio; la de fin la calcula el servidor.
+export type RescheduleInput = {
+  starts_at: string
+}

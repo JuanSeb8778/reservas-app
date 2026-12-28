@@ -4,7 +4,11 @@
 
 // Códigos de error estables de la API: distinguen casos que comparten estado HTTP (varios 409).
 // Deben coincidir con ErrorCode en backend/app/api/errors.py
-export type ErrorCode = 'slot_taken' | 'booking_limit_reached' | 'cancellation_closed'
+export type ErrorCode =
+  | 'slot_taken'
+  | 'booking_limit_reached'
+  | 'cancellation_closed'
+  | 'reschedule_closed'
 
 export class ApiError extends Error {
   // 0 = no hubo respuesta (sin conexión, servidor caído).
@@ -20,7 +24,12 @@ export class ApiError extends Error {
   }
 }
 
-const ERROR_CODES: readonly string[] = ['slot_taken', 'booking_limit_reached', 'cancellation_closed']
+const ERROR_CODES: readonly string[] = [
+  'slot_taken',
+  'booking_limit_reached',
+  'cancellation_closed',
+  'reschedule_closed',
+]
 
 const NETWORK_ERROR = 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.'
 // Los mensajes de validación de Pydantic vienen en inglés y pensados para desarrolladores.

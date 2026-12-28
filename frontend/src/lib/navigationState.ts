@@ -55,3 +55,17 @@ export function getLostTime(state: unknown) {
 export function getRedirectTarget(state: unknown, role: 'client' | 'admin' = 'client') {
   return getFrom(state) ?? (role === 'admin' ? '/admin' : '/mis-citas')
 }
+
+// Cita recién reprogramada (la pantalla de reprogramar la pasa a "Mis citas"): su id y los textos
+// "antes" y "ahora" para el aviso ("jueves 17 de diciembre a las 09:00"). Se exige que sean
+// textos cortos: el estado viene del historial y puede traer cualquier cosa.
+export type Rescheduled = { id: number; from: string; to: string }
+
+export function getRescheduled(state: unknown): Rescheduled | undefined {
+  if (typeof state !== 'object' || state === null) return undefined
+  const { rescheduled, from, to } = state as Record<string, unknown>
+  const short = (value: unknown): value is string =>
+    typeof value === 'string' && value.length > 0 && value.length <= 80
+  if (typeof rescheduled !== 'number' || !Number.isInteger(rescheduled)) return undefined
+  return short(from) && short(to) ? { id: rescheduled, from, to } : undefined
+}

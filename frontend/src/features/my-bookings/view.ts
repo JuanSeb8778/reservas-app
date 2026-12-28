@@ -52,10 +52,10 @@ export const API_LIMIT = 50
 
 // Tope de citas por venir por persona (MAX_UPCOMING_PER_CLIENT en backend/app/services/bookings.py).
 export const UPCOMING_CAP = 3
-// Hasta cuántas horas antes del inicio se puede cancelar (CANCELLATION_CUTOFF en el backend).
-export const CANCEL_CUTOFF_HOURS = 2
+// Hasta cuántas horas antes del inicio se puede cancelar o reprogramar (CHANGE_CUTOFF en el backend).
+export const CHANGE_CUTOFF_HOURS = 2
 
-// 'yes': se puede cancelar; 'too-late': faltan menos de CANCEL_CUTOFF_HOURS (exactamente 2 h aún
+// 'yes': se puede cancelar o reprogramar; 'too-late': faltan menos de CHANGE_CUTOFF_HOURS (exactamente 2 h aún
 // se puede); 'started': ya empezó. El servidor es quien decide: esto solo evita ofrecer un botón
 // que sabemos que fallaría.
 export type Cancelability = 'yes' | 'too-late' | 'started'
@@ -63,7 +63,7 @@ export type Cancelability = 'yes' | 'too-late' | 'started'
 export function cancelability(view: BookingView, now: Date): Cancelability {
   const untilStart = Date.parse(view.startsAt) - now.getTime()
   if (untilStart <= 0) return 'started'
-  if (untilStart < CANCEL_CUTOFF_HOURS * 3_600_000) return 'too-late'
+  if (untilStart < CHANGE_CUTOFF_HOURS * 3_600_000) return 'too-late'
   return 'yes'
 }
 
